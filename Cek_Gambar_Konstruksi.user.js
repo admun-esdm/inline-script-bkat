@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.5
+// @version      1.5.1
 // @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -203,6 +203,16 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   el.style.background='#fff6c7';el.style.outline='2px solid #e0b100';
   return true;
  }
+ // Koordinat yang diisi pemohon (ditampilkan apa adanya untuk dicek dengan foto geotagging).
+ function coordOf(root){
+  const out={lat:'',lng:''};if(!root)return out;
+  for(const r of rows(root)){
+   if(/evaluator/.test(r.label))continue;
+   const k=/^(latitude|lintang)/.test(r.label)?'lat':/^(longitude|bujur)/.test(r.label)?'lng':'';
+   if(k&&!out[k])out[k]=rowValue(root,r.label).replace(/\s*dalam decimal degree.*$/i,'');
+  }
+  return out;
+ }
  function nameOfPerson(root){
   // Utamakan nama perusahaan/instansi; nama pemohon (orang) hanya cadangan.
   for(const re of [/^nama (perusahaan|instansi|pelaku usaha)/,/^nama pemohon/])for(const r of rows(root))if(re.test(r.label)){const v=rowValue(root,r.label);if(v)return v;}
@@ -221,7 +231,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
     if(!el){fields.push({key,missing:true});continue;}
     fields.push({key,el,label:labelOf(el,label),current:el.tagName==='SELECT'?'':(empty(valueOf(el))?'':valueOf(el)),select:el.tagName==='SELECT',pemohon:rowValue(single,label,el),options:el.tagName==='SELECT'?[...el.options].map(o=>clean(o.textContent)).filter(t=>!empty(t)):null});
    }
-   return {kind:setuju?'setuju':'imbuhan',nama:nameOfPerson(single),fields};
+   return {kind:setuju?'setuju':'imbuhan',nama:nameOfPerson(single),coord:coordOf(single),fields};
   }
   if(!found.length)throw Error('Formulir Data Teknis evaluator tidak ditemukan pada halaman ini.');
   if(found.length>1)throw Error('Lebih dari satu formulir evaluator terbuka; buka satu Data Teknis saja.');
@@ -243,7 +253,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
    }
    fields.push({key,el,label,current:el.tagName==='SELECT'?'':(empty(valueOf(el))?'':valueOf(el)),select:el.tagName==='SELECT',pemohon:pem,options:el.tagName==='SELECT'?[...el.options].map(o=>clean(o.textContent)).filter(t=>!empty(t)):null});
   }
-  return {kind:'izin',nama:source?nameOfPerson(source):'',fields};
+  return {kind:'izin',nama:source?nameOfPerson(source):'',coord:coordOf(source||form),fields};
  }
  const same=(a,b)=>cmpKey(a)===cmpKey(b);
  function cmpKey(v){
@@ -257,7 +267,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   try{
    const p=plan();
    if(e.data.mode==='read'){
-    reply({result:{kind:p.kind,nama:p.nama,fields:p.fields.map(f=>f.missing?{key:f.key,missing:true}:{key:f.key,label:f.label,current:f.current,selCur:f.select&&!empty(valueOf(f.el))?valueOf(f.el):'',select:f.select,pemohon:f.pemohon,options:f.options,num:/^__/.test(f.el.name||'')||/^-?\d{1,3}(\.\d{3})*,\d+$/.test(f.current)})}});
+    reply({result:{kind:p.kind,nama:p.nama,coord:p.coord,fields:p.fields.map(f=>f.missing?{key:f.key,missing:true}:{key:f.key,label:f.label,current:f.current,selCur:f.select&&!empty(valueOf(f.el))?valueOf(f.el):'',select:f.select,pemohon:f.pemohon,options:f.options,num:/^__/.test(f.el.name||'')||/^-?\d{1,3}(\.\d{3})*,\d+$/.test(f.current)})}});
     return;
    }
    const values=e.data.values||{},list=[];
@@ -400,7 +410,7 @@ const CSS=`:host{all:initial}*{box-sizing:border-box}
 .cf .tw{overflow:auto;min-height:0}.cf table{width:100%;border-collapse:collapse;font-size:14px}.cf th{text-align:left;font-size:12px;color:#667085;font-weight:700;padding:8px 6px;border-bottom:1px solid #eaecf0;position:sticky;top:0;background:#fff}
 .cf td{padding:9px 6px;border-bottom:1px solid #f2f4f7;vertical-align:top;word-break:break-word;line-height:1.45}.cf td:first-child{width:30%}.cf s{color:#98a2b3}.cf .n{color:#067647;font-weight:700}.cf .e{color:#98a2b3;font-style:italic}.cf .same td{color:#667085;font-size:13px}
 .cfb{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
-.spin{width:28px;height:28px;border-radius:50%;border:3px solid #555;border-top-color:#FFF500;animation:r .8s linear infinite;margin:0 auto 10px}@keyframes r{to{transform:rotate(360deg)}}@keyframes fin{from{opacity:0}to{opacity:1}}@keyframes fout{to{opacity:0}}@keyframes pin{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}@keyframes pout{to{opacity:0;transform:translateY(10px) scale(.98)}}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}@keyframes glow{0%{box-shadow:0 0 0 0 rgba(255,214,0,.7)}100%{box-shadow:0 0 0 10px rgba(255,214,0,0)}}.back{animation:fin .2s ease-out}.back .m{animation:pin .32s cubic-bezier(.2,.9,.3,1)}.back.out{animation:fout .18s ease-in forwards}.back.out .m{animation:pout .18s ease-in forwards}.fm>*{animation:rise .3s cubic-bezier(.2,.9,.3,1) both}.fm>*:nth-child(1){animation-delay:25ms}.fm>*:nth-child(2){animation-delay:50ms}.fm>*:nth-child(3){animation-delay:75ms}.fm>*:nth-child(4){animation-delay:100ms}.fm>*:nth-child(5){animation-delay:125ms}.fm>*:nth-child(6){animation-delay:150ms}.fm>*:nth-child(7){animation-delay:175ms}.fm>*:nth-child(8){animation-delay:200ms}.fm>*:nth-child(9){animation-delay:225ms}.fm>*:nth-child(10){animation-delay:250ms}.fm>*:nth-child(11){animation-delay:275ms}.fm>*:nth-child(12){animation-delay:300ms}.fm>*:nth-child(13){animation-delay:325ms}.fm>*:nth-child(14){animation-delay:350ms}.fm>*:nth-child(15){animation-delay:375ms}.dd:not([hidden]){animation:drop .18s ease-out}.cv iframe,.cv .img{animation:fin .35s ease-out}.ov{animation:fin .18s ease-out}.ov .cf{animation:pin .26s cubic-bezier(.2,.9,.3,1)}.btn{transition:transform .15s,background .15s,box-shadow .15s,color .15s}.btn:not([disabled]):hover{transform:translateY(-1px)}.btn:not([disabled]):active{transform:scale(.97)}.in{transition:border-color .2s,box-shadow .2s,background .2s}.f.diff .in{animation:glow .6s ease-out}.di{transition:background .15s}.tb button,.chips button,.use{transition:background .15s,transform .15s}.tb button:active,.chips button:active{transform:scale(.96)}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid #555;border-top-color:#FFF500;animation:r .8s linear infinite;margin:0 auto 10px}@keyframes r{to{transform:rotate(360deg)}}.co{border:1px solid #b9e6f2;background:#f0fbfe;border-radius:12px;padding:11px 14px;display:flex;flex-direction:column;gap:8px}.coh{font-weight:800;font-size:13.5px;color:#0b4f66}.coh span{display:block;font-weight:600;font-size:12px;color:#3f6f80}.cv2{font:700 15px/1.3 Consolas,"Segoe UI",monospace;color:#101828;background:#fff;border:1px solid #d5eef5;border-radius:8px;padding:7px 10px;user-select:all;word-break:break-all}.cw{font-size:12.5px;font-weight:700;color:#B54708;background:#FFFAEB;border:1px solid #FEDF89;border-radius:8px;padding:7px 10px}.cb{display:flex;gap:8px;flex-wrap:wrap}.cbtn{all:unset;cursor:pointer;font:700 12.5px "Segoe UI",Arial;color:#0b4f66;border:1px solid #9fd8e8;background:#fff;border-radius:99px;padding:5px 12px;transition:background .15s}.cbtn:hover{background:#d9f2fa}@keyframes fin{from{opacity:0}to{opacity:1}}@keyframes fout{to{opacity:0}}@keyframes pin{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}@keyframes pout{to{opacity:0;transform:translateY(10px) scale(.98)}}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}@keyframes glow{0%{box-shadow:0 0 0 0 rgba(255,214,0,.7)}100%{box-shadow:0 0 0 10px rgba(255,214,0,0)}}.back{animation:fin .2s ease-out}.back .m{animation:pin .32s cubic-bezier(.2,.9,.3,1)}.back.out{animation:fout .18s ease-in forwards}.back.out .m{animation:pout .18s ease-in forwards}.fm>*{animation:rise .3s cubic-bezier(.2,.9,.3,1) both}.fm>*:nth-child(1){animation-delay:25ms}.fm>*:nth-child(2){animation-delay:50ms}.fm>*:nth-child(3){animation-delay:75ms}.fm>*:nth-child(4){animation-delay:100ms}.fm>*:nth-child(5){animation-delay:125ms}.fm>*:nth-child(6){animation-delay:150ms}.fm>*:nth-child(7){animation-delay:175ms}.fm>*:nth-child(8){animation-delay:200ms}.fm>*:nth-child(9){animation-delay:225ms}.fm>*:nth-child(10){animation-delay:250ms}.fm>*:nth-child(11){animation-delay:275ms}.fm>*:nth-child(12){animation-delay:300ms}.fm>*:nth-child(13){animation-delay:325ms}.fm>*:nth-child(14){animation-delay:350ms}.fm>*:nth-child(15){animation-delay:375ms}.dd:not([hidden]){animation:drop .18s ease-out}.cv iframe,.cv .img{animation:fin .35s ease-out}.ov{animation:fin .18s ease-out}.ov .cf{animation:pin .26s cubic-bezier(.2,.9,.3,1)}.btn{transition:transform .15s,background .15s,box-shadow .15s,color .15s}.btn:not([disabled]):hover{transform:translateY(-1px)}.btn:not([disabled]):active{transform:scale(.97)}.in{transition:border-color .2s,box-shadow .2s,background .2s}.f.diff .in{animation:glow .6s ease-out}.di{transition:background .15s}.tb button,.chips button,.use{transition:background .15s,transform .15s}.tb button:active,.chips button:active{transform:scale(.96)}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 let open=false;
 async function openPopup(btn,opts={}){
@@ -434,6 +444,16 @@ async function openPopup(btn,opts={}){
   return `<label class="f${miss?' miss':''}" data-f="${key}"><span class="l">${esc(label)}</span><span class="in">${inp}${unit?`<i>${unit}</i>`:''}</span><em class="pm" data-pm="${key}">${miss?'Kolom ini tidak ditemukan di form INLINE':''}</em></label>`;
  };
  let form='';
+ // Koordinat pemohon (hanya dibaca): dicocokkan dengan koordinat pada gambar konstruksi / foto geotagging.
+ {const c=data.coord||{};if(c.lat||c.lng){
+  const ok=v=>/^-?\d{1,3}\.\d+$/.test(v);
+  const warn=[c.lat&&!ok(c.lat)?'Latitude':'',c.lng&&!ok(c.lng)?'Longitude':''].filter(Boolean);
+  const nlat=(c.lat.match(/-?\d+(?:\.\d+)?/)||[''])[0],nlng=(c.lng.match(/-?\d+(?:\.\d+)?/)||[''])[0];
+  form+=`<div class="co"><div class="coh">📍 Koordinat diisi pemohon <span>cocokkan dengan gambar konstruksi &amp; foto geotagging</span></div>
+  <div class="row c2"><div><span class="l">Latitude</span><div class="cv2">${esc(c.lat||'—')}</div></div><div><span class="l">Longitude</span><div class="cv2">${esc(c.lng||'—')}</div></div></div>
+  ${warn.length?`<div class="cw">⚠ Penulisan ${warn.join(' dan ')} tidak standar (harus decimal degree, misalnya -6.857947). Periksa isian pemohon.</div>`:''}
+  <div class="cb"><button type="button" class="cbtn" data-copy="${esc(nlat+', '+nlng)}">Salin koordinat</button>${nlat&&nlng?`<a class="cbtn" href="https://www.google.com/maps?q=${encodeURIComponent(nlat+','+nlng)}" target="_blank" rel="noopener">Buka di Google Maps ↗</a>`:''}</div></div>`;
+ }}
  for(const r of LAYOUT[data.kind]){
   form+=r.length>1?`<div class="row ${r.length===2?'c2':'c3'}">${r.map(x=>fieldHtml(x)).join('')}</div>`:fieldHtml(r[0]);
   if(r.some(x=>x[3]?.tip))form+=`<div class="tip"><b>Catatan penulisan akuifer di INLINE:</b> <b>#lt#</b> = &lt; · <b>#gt#</b> = &gt; · <b>#le#</b> = ≤ · <b>#ge#</b> = ≥<br>Contoh: <b>#gt# 60</b> tampil “&gt; 60” · <b>#ge# 40</b> tampil “≥ 40”.<div class="chips">${['#lt#','#gt#','#le#','#ge#'].map(c=>`<button type="button" data-ins="${c}">${c}</button>`).join('')}<em>klik untuk menyisipkan ke isian akuifer</em></div></div>`;
@@ -471,6 +491,7 @@ async function openPopup(btn,opts={}){
  // Kolom angka: tampil 2 desimal seperti INLINE saat kursor keluar dari kotak.
  root.addEventListener('focusout',e=>{const el=e.target;if(el.dataset?.num&&clean(el.value)){el.value=fmtNum(el.value);refresh();}});
  // Klik "pakai" = salin nilai pemohon ke isian
+ root.addEventListener('click',async e=>{const cp=e.target.closest('[data-copy]');if(cp){try{await navigator.clipboard.writeText(cp.dataset.copy);cp.textContent='Tersalin ✓';setTimeout(()=>cp.textContent='Salin koordinat',1500);}catch{}return;}});
  root.addEventListener('click',e=>{const u=e.target.closest('[data-use]');if(!u)return;e.preventDefault();const k=u.dataset.use,el=$(`[data-k="${k}"]`),p=F[k]?.pemohon||'';if(!el)return;if(el.tagName==='SELECT'&&k!=='jpompa'){const o=[...el.options].find(x=>norm(x.textContent)===norm(p));el.value=o?o.value:el.value;}else if(el.tagName==='SELECT')el.value=/centri|sentri/i.test(p)?'Sentrifugal':/submer/i.test(p)?'Submersible':'';else el.value=el.dataset.num?fmtNum(p):p;refresh();});
  // Sisipkan kode akuifer
  let lastAk=null;$('[data-k="akuifer"]')?.addEventListener('focus',e=>lastAk=e.target);
