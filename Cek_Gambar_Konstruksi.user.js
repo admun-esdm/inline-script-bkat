@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.4.3
+// @version      1.4.4
 // @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -262,7 +262,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
     if(f.missing||!(f.key in values))continue;
     const next=clean(values[f.key]);if(!next)continue;
     const cur=f.select?valueOf(f.el):f.current;
-    const status=f.select?(same(cur,next)?'same':'fill'):(!f.current?'fill':same(f.current,next)?'same':'change');
+    const status=f.select?(same(cur,next)?'same':'fill'):(!f.current?'fill':clean(f.current)===clean(next)?'same':'change'); // teks: dibandingkan persis, beda penulisan (spasi, koma/titik koma) tetap diganti
     list.push({f,label:f.label,current:f.select?'':f.current,next,status});
    }
    if(e.data.mode==='preview'){reply({result:list.map(x=>({label:x.label,current:x.current,next:x.next,status:x.status}))});return;}
