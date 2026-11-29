@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         INLINE Panel Tombol
 // @namespace    inline-rekan
-// @version      2.16
+// @version      2.17
 // @description  AIRA — Alat Bantu Verifikasi dan Evaluasi Perizinan Air Tanah (panel tombol INLINE)
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
+// @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
 // @grant        none
 // @noframes
 // @updateURL    https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Panel_Tombol_INLINE.user.js

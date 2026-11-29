@@ -1,9 +1,10 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.10.4
+// @version      3.11
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
+// @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
 // @match        https://formgen-perizinan.esdm.go.id/FormgenInline/*
 // @match        https://script.google.com/macros/s/*
 // @match        https://script.google.com/macros/u/*
@@ -346,6 +347,7 @@ function labeled(doc,label,root=doc){
  return '';
 }
 const detail=l=>labeled(document,l,document.querySelector('#detilPermohonan')||document);
+const MONITOR=/^\/inline\/internal\/Monitoring-izin\//i.test(location.pathname);
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function number(s,label){
  const t=clean(s).replace(/\s/g,'');
@@ -517,6 +519,7 @@ async function attachments(button,drive=false,job=null){
   if(typeof host.showDirectoryPicker!=='function')throw Error('Gunakan Chrome/Edge yang mendukung pemilih folder.');
   try{destination=await host.showDirectoryPicker({mode:'readwrite',id:'inline-lampiran'});}catch(e){if(e.name==='AbortError')return;throw Error('Folder belum diizinkan: '+e.message);}
  }
+ if(MONITOR)return monitorAttachments(button,drive,job,destination);
  let province='';
  let folder;
  if(/dewatering/i.test(detail('Jenis Izin'))){
@@ -578,6 +581,55 @@ async function attachments(button,drive=false,job=null){
  else await writeFolder(destination,folder,files,button);
 }
 
+// ---------- Halaman Monitoring Izin (detail-tracking): Download Lampiran & Simpan Lampiran ke Drive ----------
+// Lampiran diunduh lewat rute yang sama dengan tombol "Unduh" halaman ini (ArsipProdukIzin/unduhDokumenPersyaratan).
+function monitorRoute(){
+ const pattern=/(?:https:\/\/ngantor\.esdm\.go\.id)?\/inline\/internal\/ArsipProdukIzin\/unduhDokumenPersyaratan\b/;
+ for(const sc of document.scripts){const m=String(sc.textContent||'').replace(/\\\//g,'/').match(pattern);if(m){const u=new URL(m[0],location.origin);if(u.origin===location.origin)return u.href;}}
+ throw Error('Rute unduhan lampiran tidak ditemukan pada halaman Monitoring Izin. Refresh halaman lalu coba lagi.');
+}
+async function monitorAttachments(button,drive,job,destination){
+ const jenis=detail('Jenis Izin'),tracking=detail('Nomor Tracking');
+ if(!tracking)throw Error('Nomor Tracking tidak terbaca di halaman ini.');
+ const kind=/dewatering/i.test(jenis)?'dew':/sumur\s+pantau|imbuhan/i.test(jenis)?'imbuhan':setujuJenis(jenis)?'setuju':'izin';
+ // Identitas dari Data Permohonan (formgen) bila terbaca; nama juga dari Profile Badan Usaha.
+ let f=null;
+ if(kind==='izin'||kind==='setuju'){try{f=await Promise.race([frame(kind==='setuju'?'OSS_SETUJU':'OSS_LENGKAP'),new Promise(r=>setTimeout(()=>r(null),6000))]);}catch{f=null;}}
+ const page=l=>labeled(document,l);
+ const nama=clean(f?.nama||page('NAMA Perseroan')||page('Nama Perseroan')||page('Nama Pelaku Usaha')||page('Nama Perusahaan')||page('Nama Instansi/Kelompok Masyarakat')||page('Nama Pemohon'));
+ if(!nama)throw Error('Nama badan usaha/instansi/pemohon belum terbaca untuk nama folder.');
+ const well=clean(String(f?.fields?.NOMOR_URUT_SUMUR_BOR||f?.fields?.sumur||f?.sumur||'').replace(/-/g,' '));
+ const prefix={dew:'DW',imbuhan:'SI',setuju:'PAT',izin:'IPAT'}[kind];
+ const folder=safe(prefix+' - '+tracking+' - '+nama+(well?' '+well:''));
+ let province='';
+ if(drive){
+  const raw=f?.prov||(jenis.match(/(?:provinsi|wilayah)\s+(.+)$/i)||[])[1]||'';
+  try{province=driveProvince(raw);}catch{
+   province=await AIRA_MODAL.choose('Provinsi lokasi sumur belum terbaca di halaman Monitoring. Pilih folder provinsi tujuan di Google Drive:',['Banten','DKI Jakarta','Jawa Barat'],{title:'Pilih provinsi',source:'Simpan Lampiran ke Drive'});
+   if(!province)return;
+  }
+ }
+ const card=document.querySelector('#card_dokumenPersyaratan');if(!card)throw Error('Dokumen Persyaratan tidak ditemukan.');
+ const links=[...card.querySelectorAll('a[onclick*="downloadDokumenPersyaratan"]')];
+ if(!links.length)throw Error('Tidak ada lampiran tersedia.');
+ const route=monitorRoute(),csrf=document.querySelector('meta[name="csrf-token"]')?.content||'';
+ const files=[];let count=0;
+ for(const link of links){
+  button.textContent='Download '+(++count)+'/'+links.length;job?.panel?.reading(count,links.length);
+  const token=(link.getAttribute('onclick')||'').match(/downloadDokumenPersyaratan\(\s*[`'"]([A-Za-z0-9+/=_\-]+)[`'"]\s*\)/)?.[1];
+  if(!token)throw Error('ID lampiran '+count+' tidak valid.');
+  const r=await fetch(route,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/x-www-form-urlencoded; charset=UTF-8','X-Requested-With':'XMLHttpRequest',...(csrf?{'X-CSRF-TOKEN':csrf}:{})},body:new URLSearchParams({ID_PERSYARATAN:token})});
+  if(!r.ok)throw Error('Lampiran '+count+' gagal: HTTP '+r.status);
+  const bytes=new Uint8Array(await r.arrayBuffer());
+  if(bytes.length<5||String.fromCharCode(...bytes.slice(0,5))!=='%PDF-')throw Error('Lampiran '+count+' bukan PDF langsung (mungkin sesi habis). Tidak menyimpan lampiran sebelum semua PDF terbaca.');
+  if(drive&&bytes.length>8*1024*1024)throw Error('Lampiran '+count+' melebihi batas fitur Drive 8 MiB per PDF. Gunakan Download Lampiran untuk berkas ini; belum ada folder Drive yang dibuat.');
+  const td=link.closest('tr')?.querySelectorAll(':scope > td')[2];
+  const title=clean(td?.querySelector('div')?.textContent||'Lampiran');
+  files.push({name:folder+'/'+String(count).padStart(2,'0')+' - '+safe(attachmentTitle(title,kind==='dew'))+'.pdf',bytes});
+ }
+ if(drive)return job?.panel?await uploadDriveAkun(province,folder,files,button,job.panel,job.auth):await writeDrive(province,folder,files,button,job);
+ await writeFolder(destination,folder,files,button);
+}
 function driveProvince(value){
  const name=clean(value).replace(/^(?:provinsi|propinsi|prov\.?)\s+/i,'').toLowerCase();
  const names={'banten':'Banten','dki jakarta':'DKI Jakarta','daerah khusus ibukota jakarta':'DKI Jakarta','jawa barat':'Jawa Barat'};
@@ -1021,7 +1073,10 @@ async function complete(clicked){
  if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan))return;
  await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Pengusahaan'});
 }
-function button(text,bottom,fn){const b=document.createElement('button');b.textContent=text;b.style.cssText='position:fixed;right:25px;bottom:'+bottom+'px;z-index:99999;background:#244b8c;color:white;padding:12px;border:0;border-radius:8px;cursor:pointer';document.body.append(b);b.onclick=async()=>{const clicked=today();b.disabled=true;b.textContent='Memproses…';try{await fn(b,clicked);}catch(e){await AIRA_MODAL.error(e.message,{source:text});}finally{b.disabled=false;b.textContent=text;}};return b;}
+function button(text,bottom,fn){
+ // Halaman Monitoring Izin: hanya tombol lampiran, dan hanya bila ada Dokumen Persyaratan.
+ if(MONITOR&&(!/^(Download Lampiran|Simpan Lampiran ke Drive)$/.test(text)||!document.querySelector('#card_dokumenPersyaratan a[onclick*="downloadDokumenPersyaratan"]')))return document.createElement('button');
+ const b=document.createElement('button');b.textContent=text;b.style.cssText='position:fixed;right:25px;bottom:'+bottom+'px;z-index:99999;background:#244b8c;color:white;padding:12px;border:0;border-radius:8px;cursor:pointer';document.body.append(b);b.onclick=async()=>{const clicked=today();b.disabled=true;b.textContent='Memproses…';try{await fn(b,clicked);}catch(e){await AIRA_MODAL.error(e.message,{source:text});}finally{b.disabled=false;b.textContent=text;}};return b;}
 button('Download Lampiran',90,b=>attachments(b));
 button('Simpan Lampiran ke Drive',365,b=>startDriveAccountUpload(b));
 button('Data Lengkap Pengusahaan',145,(_,date)=>complete(date));
@@ -1303,7 +1358,8 @@ function syncDataLengkap(){
  const jenis=[detail('Jenis Izin'),detail('Jenis Permohonan')].filter(Boolean).join(' | ');
  for(const b of document.querySelectorAll('button')){
   const show=DATA_LENGKAP_JENIS[b.textContent.trim()];
-  if(!show||b.disabled)continue; // tombol yang sedang memproses tidak disembunyikan
+  if(!show||b.disabled)continue;
+  if(MONITOR){if(b.style.display!=='none')b.style.display='none';continue;} // Monitoring Izin: hanya tombol lampiran // tombol yang sedang memproses tidak disembunyikan
   const want=show(jenis)?'':'none';if(b.style.display!==want)b.style.display=want;
  }
 }
