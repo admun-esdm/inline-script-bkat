@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.1.4
+// @version      1.1.5
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -238,6 +238,10 @@ function textOf(el){
  return String(c.textContent).split('\n').map(clean).filter(Boolean).join('\n');
 }
 const statusOf=t=>/\btolak\b/i.test(t)?'Tolak':/\bsetuju\b/i.test(t)?'Setuju':'';
+// Buang label bawaan INLINE (Uraian, Keterangan, Setuju/Tolak, nama @ tanggal) dari isi catatan.
+function tidy(t,x){
+ return String(t).split('\n').map(l=>clean(l).replace(/^(uraian|catatan|catatan evaluasi)\s*:\s*/i,'')).filter(l=>l&&!/^(uraian|keterangan|catatan|status|hasil evaluasi)\s*:?$/i.test(l)&&!/^(keterangan\s*:?\s*)?(setuju|tolak)$/i.test(l)&&!(x&&x.who&&l.includes(x.who)&&x.when&&l.includes(x.when))).join('\n');
+}
 // Riwayat Catatan dokumen → [{who,when,status,text}] (urutan sesuai tampilan INLINE).
 function parseEntries(tc){
  const out=[];if(!tc)return out;
@@ -245,7 +249,7 @@ function parseEntries(tc){
  for(const b of boxes){
   const all=textOf(b);if(!all||/^belum ada (riwayat )?catatan/i.test(all))continue;
   const head=b.querySelector(':scope > .d-flex');const h=clean(textOf(head)).replace(/copy\s*>+/i,'').trim();
-  let who=h,when='';const at=h.lastIndexOf('@');if(at>0){who=clean(h.slice(0,at));when=clean(h.slice(at+1));}
+  let who=h,when='';const at=h.lastIndexOf('@');if(at>0){who=clean(h.slice(0,at));when=clean(h.slice(at+1));}if(/^(setuju|tolak)$/i.test(who))who='';
   const rows=[...b.querySelectorAll('.row')].map(r=>({k:norm(r.querySelector('label')?.textContent),v:textOf(r.querySelector('.col')||r)}));
   const st=rows.find(r=>/keterangan|status|hasil/.test(r.k))?.v||'';
   let text=rows.find(r=>/uraian|catatan/.test(r.k))?.v;
@@ -256,6 +260,7 @@ function parseEntries(tc){
   const copy=item.cloneNode(true);copy.querySelectorAll('.fs-5').forEach(x=>{if(/riwayat\s+catatan/i.test(x.textContent))x.remove();});
   const t=textOf(copy);if(t&&!/^belum ada/i.test(t))out.push({who:'',when:'',status:statusOf(t),text:t});
  }
+ out.forEach(x=>{x.text=tidy(x.text,x);});
  return out.filter(x=>x.text);
 }
 async function loadForm(d,force){
@@ -419,7 +424,7 @@ const CSS_KES=`:host{all:initial}*{box-sizing:border-box}
 .tl button{all:unset;cursor:pointer;border:1px solid #d0d5dd;border-radius:99px;padding:4px 12px;font:700 12.5px "Segoe UI",Arial;background:#fff;color:#101828}.tl button:hover{background:#f2f4f7}.tl .cnt{margin-left:auto;font-weight:700;color:#101828}
 .bd{display:grid;grid-template-columns:minmax(0,1fr) 430px;grid-template-rows:minmax(0,1fr);min-height:0;min-width:0}.bd>*{min-width:0;min-height:0}
 .ls{overflow:auto;padding:14px 22px;display:flex;flex-direction:column;gap:12px;border-right:1px solid #eaecf0}
-.dc{border:1px solid #eaecf0;border-radius:14px;overflow:hidden}.dh{display:flex;gap:10px;align-items:center;padding:9px 14px;background:#f9fafb;border-bottom:1px solid #eaecf0}
+.dc{flex:none;border:1px solid #eaecf0;border-radius:14px;overflow:hidden}.dh{display:flex;gap:10px;align-items:center;padding:9px 14px;background:#f9fafb;border-bottom:1px solid #eaecf0}
 .dh .n{width:24px;height:24px;border-radius:7px;background:#000;color:#FFF500;display:grid;place-items:center;font-weight:800;font-size:12px;flex:none}.dh b{font-size:13.5px;flex:1}
 .ch{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;background:#f2f4f7;color:#475467;white-space:nowrap}.ch.Setuju{background:#DCFAE6;color:#067647}.ch.Tolak{background:#FEE4E2;color:#B42318}
 .en{display:flex;gap:11px;padding:10px 14px;border-top:1px solid #f2f4f7;cursor:pointer}.en:first-of-type{border-top:0}.en:hover{background:#fcfcfd}.en.on{background:#FFFBD6}
@@ -473,8 +478,9 @@ async function openKesimpulan(docs,closeParent){
  function compose(){
   const wT=$('[data-o=title]').checked,wS=$('[data-o=status]').checked;const lines=[];let n=0;
   data.forEach((x,i)=>{const e=entriesOf(x);const sel=e.filter((_,j)=>pick.has(key(i,j)));if(!sel.length)return;n++;
-   sel.forEach((en,k)=>{const lead=k===0?(n+'. '+(wT?x.d.title+(wS&&en.status?' ('+en.status+')':'')+': ':(wS&&en.status?en.status+': ':''))):'   ';
-    const tl=en.text.split('\n');lines.push(lead+tl[0]);tl.slice(1).forEach(l=>lines.push('   '+l));});});
+   sel.forEach((en,k)=>{const tl=en.text.split('\n');
+    const lead=wT?(k===0?n+'. '+x.d.title+(wS&&en.status?' ('+en.status+')':'')+': ':''):(wS&&en.status?en.status+': ':'');
+    lines.push(lead+tl[0]);tl.slice(1).forEach(l=>lines.push(l));});});
   return lines.join('\n');
  }
  const quick=q=>{pick.clear();data.forEach((x,i)=>{const e=entriesOf(x);if(!e.length)return;if(q==='last'||(q==='tolak'&&(e[0].status||pageStatus(x.d).state)==='Tolak'))pick.add(key(i,0));});edited=false;render();};
