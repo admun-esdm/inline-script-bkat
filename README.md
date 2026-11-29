@@ -12,8 +12,8 @@ Klik **Pasang** pada setiap baris, lalu pilih **Install / Update / Reinstall** d
 | INLINE Data Wilayah Sumur | 1.3.13 | Data wilayah (desa, CAT, zona) untuk Cek Lokasi Sumur dan Data Lengkap | [Pasang](https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Wilayah_Sumur.user.js) |
 | INLINE Salin Data Teknis Pemohon | 1.4 | Salin Data Teknis pemohon ke isian evaluator | [Pasang](https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Salin_Data_Teknis_Pemohon.user.js) |
 | INLINE Panel Tombol | 2.16 | Panel tombol yang dapat diminimalkan | [Pasang](https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Panel_Tombol_INLINE.user.js) |
-| AIRA Cek Gambar Konstruksi | 1.4.1 | Cek Gambar Konstruksi: gambar konstruksi + isian data teknis, isi otomatis ke Data Teknis INLINE | _Masih tahap uji coba, belum dapat dipasang_ |
-| AIRA Evaluasi Dokumen | 1.1.5 | Evaluasi Dokumen: cek & catat semua persyaratan dalam satu pop up, tersimpan ke INLINE | _Masih tahap uji coba, belum dapat dipasang_ |
+| AIRA Cek Gambar Konstruksi | 1.4.2 | Cek Gambar Konstruksi: gambar konstruksi + isian data teknis, isi otomatis ke Data Teknis INLINE | _Masih tahap uji coba, belum dapat dipasang_ |
+| AIRA Evaluasi Dokumen | 1.2 | Evaluasi Dokumen: cek & catat semua persyaratan dalam satu pop up, tersimpan ke INLINE | _Masih tahap uji coba, belum dapat dipasang_ |
 
 ## Setelah memasang
 1. Refresh halaman INLINE.

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.4.1
+// @version      1.4.2
 // @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -400,7 +400,7 @@ const CSS=`:host{all:initial}*{box-sizing:border-box}
 .spin{width:28px;height:28px;border-radius:50%;border:3px solid #555;border-top-color:#FFF500;animation:r .8s linear infinite;margin:0 auto 10px}@keyframes r{to{transform:rotate(360deg)}}`;
 
 let open=false;
-async function openPopup(btn){
+async function openPopup(btn,opts={}){
  if(open)return;
  if(isDewatering()){await AIRA_MODAL.alert('Cek Gambar Konstruksi tidak tersedia untuk izin Dewatering.',{title:'Tidak tersedia',tone:'info',source:SOURCE});return;}
  btn.disabled=true;const old=btn.textContent;btn.textContent='Membuka…';
@@ -441,7 +441,7 @@ async function openPopup(btn){
   <div class="ft">${document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan')?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn" data-a="draft">Simpan draf</button><button class="btn p" data-a="fill">Isi ke Data Teknis INLINE →</button></div>
  </div></div>`;
  const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
- const close=()=>{open=false;host.remove();document.removeEventListener('keydown',onKey,true);};
+ const close=()=>{open=false;host.remove();document.removeEventListener('keydown',onKey,true);if(opts.notify)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);};
  const onKey=e=>{if(e.key==='Escape'&&!$('.ov')&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
  document.addEventListener('keydown',onKey,true);
  const values=()=>Object.fromEntries($$('[data-k]').filter(el=>!el.disabled).map(el=>[el.dataset.k,clean(el.value)]));
@@ -491,7 +491,7 @@ async function openPopup(btn){
   }catch(e){if(current===x)cv.innerHTML=`<div class="msg">${esc(e.message)}</div>`;}
  }
  if(!list.length)cv.innerHTML='<div class="msg">Daftar lampiran tidak ditemukan di halaman ini.<br>Buka bagian Dokumen Persyaratan, lalu buka lagi Cek Gambar Konstruksi.</div>';
- else{renderList();show(rec||list[0]);if(!rec)setTimeout(()=>{renderList();dd.hidden=false;},300);}
+ else{const want=opts.docId&&list.find(x=>x.id===String(opts.docId));renderList();show(want||rec||list[0]);if(!rec&&!want)setTimeout(()=>{renderList();dd.hidden=false;},300);}
  dd.addEventListener('click',e=>{const d=e.target.closest('.di');if(!d)return;const x=list.find(y=>y.id===d.dataset.id);if(x){show(x);renderList();}});
  root.addEventListener('click',async e=>{
   const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
@@ -542,6 +542,13 @@ const button=document.createElement('button');button.type='button';button.textCo
 button.style.cssText='position:fixed;right:25px;bottom:440px;z-index:99999;background:#0f6e8c;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';
 document.body.append(button);
 button.onclick=()=>openPopup(button);
+// Dibuka dari pop up Evaluasi Dokumen (dokumen yang sedang dievaluasi langsung dipilih).
+document.documentElement.setAttribute('data-aira-kgk','1');
+window.addEventListener('message',e=>{
+ if(e.source!==window||e.origin!==location.origin||e.data?.kind!=='AIRA_KGK_OPEN')return;
+ if(open){window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);return;}
+ openPopup(button,{docId:/^\d+$/.test(String(e.data.docId||''))?String(e.data.docId):'',notify:true}).then(()=>{if(!open)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);});
+});
 // Sembunyikan untuk Dewatering (Jenis Izin dibaca setelah halaman selesai dimuat).
 const vis=()=>{button.style.display=isDewatering()?'none':'';};vis();setTimeout(vis,1500);setTimeout(vis,4000);
 })();
