@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.35
+// @version      1.36.1
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -629,6 +629,7 @@ function showReport(sections,plain,fill){
  .advhead{font-size:12px;color:#93370d;margin-bottom:8px}
  footer{border-top:1px solid #eee7a0;padding:12px 20px;display:flex;gap:8px;justify-content:flex-end;align-items:center;background:#fff}
  footer span{flex:1;font-size:12px;color:#067647}
+ button.b.eval{border:2px solid #111;font-weight:800}button.b.eval:hover{background:#111;color:#FFF500}
  button.b{position:relative;overflow:hidden;border:1px solid #d0d5dd;border-radius:10px;padding:9px 18px;font:600 13.5px "Segoe UI",Arial,sans-serif;cursor:pointer;background:#fff;color:#1d2939;transition:transform .16s cubic-bezier(.2,.9,.3,1.3),box-shadow .18s,background .18s,border-color .18s}
  button.b:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 4px 12px rgba(17,17,17,.12)}
  button.b:active:not(:disabled){transform:scale(.97);box-shadow:0 1px 3px rgba(17,17,17,.12);transition-duration:.08s}
@@ -662,7 +663,7 @@ function showReport(sections,plain,fill){
  <header><img class="logo" alt="Kementerian ESDM" src="${AIRA_LOGO}"><div style="flex:1"><div class="brand">AIRA</div><h2>Hasil Cek Lokasi Sumur</h2><div class="who"></div><div class="meta"></div><div class="sub"></div></div><button class="x" title="Tutup">×</button></header>
  <main></main>
  <div class="confirm"></div>
- <footer><span></span><button class="b fill">Isi Otomatis</button><button class="b copy">Salin semua</button><button class="b close">Tutup</button></footer>
+ <footer><button class="b eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button><span></span><button class="b fill">Isi Otomatis</button><button class="b copy">Salin semua</button><button class="b close">Tutup</button></footer>
  </div></div>`;
  const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
  const main=root.querySelector('main');
@@ -693,7 +694,17 @@ function showReport(sections,plain,fill){
  root.addEventListener('pointerdown',e=>{const b=e.target.closest('button.b');if(!b||b.disabled)return;
   const r=b.getBoundingClientRect(),size=Math.max(r.width,r.height)*2.2,s=document.createElement('span');s.className='ripple';
   s.style.cssText='width:'+size+'px;height:'+size+'px;left:'+(e.clientX-r.left-size/2)+'px;top:'+(e.clientY-r.top-size/2)+'px';b.append(s);setTimeout(()=>s.remove(),600);});
- const esc=e=>{if(e.key==='Escape'){e.stopPropagation();close();}};
+ const esc=e=>{if(e.key==='Escape'&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
+ // Evaluasi dokumen (script AIRA Evaluasi Dokumen) tanpa keluar dari hasil cek; uraian bisa diisi dari hasil cek lokasi.
+ const evalBtn=root.querySelector('.eval');
+ if(!document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan')||!document.documentElement.hasAttribute('data-aira-evd'))evalBtn.remove();
+ else evalBtn.onclick=()=>{
+  const pick=t=>{const sec=sections.items.find(x=>new RegExp(t,'i').test(x.title));return sec?(sec.badge?[sec.badge.text]:(sec.lines||[])).map(clean).filter(Boolean):[];};
+  const parts=[sections.subtitle,...pick('^lokasi proyek'),...pick('administrasi'),...pick('^cat').slice(0,2)].filter(Boolean);
+  const text=parts.join('. ').replace(/\.\./g,'.')+'.';
+  const bad=/di luar|di batas|tidak ada data/i.test(pick('^lokasi proyek').join(' '));
+  (typeof unsafeWindow!=='undefined'?unsafeWindow:window).postMessage({kind:'AIRA_EVAL_OPEN',source:'Cek Lokasi Sumur',prefer:'geotag|lokasi|koordinat|peta|denah|kkpr|tata ruang',suggest:{label:'Pakai hasil cek lokasi',text,status:bad?'Tolak':'Setuju'}},location.origin);
+ };
  document.addEventListener('keydown',esc,true);
  root.querySelector('.x').onclick=close;root.querySelector('.close').onclick=close;
  root.querySelector('.back').addEventListener('click',e=>{if(e.target.classList.contains('back'))close();});
@@ -759,6 +770,8 @@ function showReport(sections,plain,fill){
 const check=document.createElement('button');check.type='button';check.textContent='Cek Lokasi Sumur';
 check.style.cssText='position:fixed;right:25px;bottom:270px;z-index:99999;background:#a65e0a;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';
 document.body.append(check);
+ // Dewatering memakai daftar banyak sumur; Cek Lokasi Sumur belum mendukungnya, jadi tombol disembunyikan.
+ const checkVis=()=>{check.style.display=/dewatering/i.test(detail('Jenis Izin'))?'none':'';};checkVis();setTimeout(checkVis,1500);setTimeout(checkVis,4000);
 check.onclick=async()=>{
  check.disabled=true;check.textContent='Mengecek lokasi…';
  try{

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.3
+// @version      1.4.1
 // @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -389,6 +389,7 @@ const CSS=`:host{all:initial}*{box-sizing:border-box}
 .btn{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 18px;white-space:nowrap;cursor:pointer;border-radius:10px;border:1px solid #d0d5dd;font:700 14px/1 "Segoe UI",Arial,sans-serif;background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.06);transition:background .12s,box-shadow .12s,transform .08s}
 .btn:hover{background:#f9fafb}.btn:active{transform:translateY(1px)}.btn:focus-visible{outline:3px solid rgba(255,245,0,.6);outline-offset:1px}
 .btn.p{background:#FFF500;border-color:#e3cf00;color:#000}.btn.p:hover{background:#f5e900;box-shadow:0 4px 12px rgba(227,207,0,.35)}.btn[disabled]{opacity:.5;cursor:default}
+.ft .btn.ev{border:2px solid #000;font-weight:800}.ft .btn.ev:hover{background:#000;color:#FFF500}
 .ft .btn.gh{border-color:transparent;background:transparent;box-shadow:none;color:#475467}.ft .btn.gh:hover{background:#f2f4f7}
 .ov{position:absolute;inset:0;background:rgba(16,24,40,.45);display:grid;place-items:center;z-index:9;padding:16px}
 .cf{width:min(760px,100%);max-height:100%;display:flex;flex-direction:column;background:#fff;border-radius:16px;border-top:6px solid #FFF500;box-shadow:0 30px 80px rgba(0,0,0,.45);padding:20px 24px}
@@ -437,23 +438,24 @@ async function openPopup(btn){
    <div class="cv"><div class="msg">Memuat daftar lampiran…</div></div>
    <div class="dd" hidden></div></div>
    <div class="fm">${form}</div></div>
-  <div class="ft"><span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn" data-a="draft">Simpan draf</button><button class="btn p" data-a="fill">Isi ke Data Teknis INLINE →</button></div>
+  <div class="ft">${document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan')?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn" data-a="draft">Simpan draf</button><button class="btn p" data-a="fill">Isi ke Data Teknis INLINE →</button></div>
  </div></div>`;
  const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
  const close=()=>{open=false;host.remove();document.removeEventListener('keydown',onKey,true);};
- const onKey=e=>{if(e.key==='Escape'&&!$('.ov')){e.stopPropagation();close();}};
+ const onKey=e=>{if(e.key==='Escape'&&!$('.ov')&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
  document.addEventListener('keydown',onKey,true);
  const values=()=>Object.fromEntries($$('[data-k]').filter(el=>!el.disabled).map(el=>[el.dataset.k,clean(el.value)]));
  // Penanda beda dengan data pemohon (A)
+ let diffs=[];
  function refresh(){
-  const diff=[];
+  const diff=[];diffs=[];
   for(const el of $$('[data-k]')){
    const k=el.dataset.k,f=F[k];if(!f||f.missing)continue;
    const lab=el.closest('.f'),pm=$(`[data-pm="${k}"]`),v=clean(el.value),p=f.pemohon;
    if(!p){pm.className='pm';pm.textContent='Pemohon: (kosong)';lab.classList.remove('diff');continue;}
    const ok=!v||cmpKey(v)===cmpKey(p);
    pm.className='pm '+(v?(ok?'ok':'diff'):'');pm.innerHTML='Pemohon: '+esc(p)+(v?(ok?' ✓':' ⚠ beda'):'')+(v&&ok?'':' <a class="use" data-use="'+k+'">pakai</a>');
-   lab.classList.toggle('diff',!!v&&!ok);if(v&&!ok)diff.push(lab.querySelector('.l').textContent);
+   lab.classList.toggle('diff',!!v&&!ok);if(v&&!ok){diff.push(lab.querySelector('.l').textContent);diffs.push({label:lab.querySelector('.l').textContent,v,p,unit:lab.querySelector('.in i')?.textContent||''});}
   }
   const all=$$('[data-k]').filter(el=>!el.disabled),done=all.filter(el=>clean(el.value)).length;
   $('.nt').innerHTML=`Terisi ${done} dari ${all.length} isian`+(diff.length?` · <b>⚠ ${diff.length} berbeda dengan data pemohon</b>: ${esc(diff.join(', '))}`:done?' · sama dengan data pemohon':'');
@@ -498,6 +500,11 @@ async function openPopup(btn){
   if(a==='tab'){if(current){try{const f=await loadFile(current);window.open(f.url,'_blank');}catch(err){AIRA_MODAL.error(err.message,{source:SOURCE});}}}
   if(a==='draft'){try{localStorage.setItem(draftKey,JSON.stringify(values()));}catch{}const b=e.target.closest('button');b.textContent='Draf tersimpan ✓';setTimeout(()=>b.textContent='Simpan draf',1600);}
   if(a==='fill')fill(e.target.closest('button'));
+  if(a==='eval'){
+   const u=x=>x.unit?' '+x.unit:'';
+   const text=diffs.length?'Pada gambar konstruksi, '+diffs.map(x=>x.label.toLowerCase()+' '+x.v+u(x)+' (pemohon '+x.p+u(x)+')').join('; ')+'. Mohon data teknis disesuaikan dengan gambar konstruksi.':'Data teknis pada gambar konstruksi sesuai dengan isian pemohon.';
+   window.postMessage({kind:'AIRA_EVAL_OPEN',source:'Cek Gambar Konstruksi',docId:current?.id||'',prefer:'konstruksi|laporan teknis',back:'← Kembali ke isian',suggest:{label:diffs.length?'Pakai selisih dengan data pemohon':'Pakai: sesuai data pemohon',text,status:diffs.length?'Tolak':'Setuju'}},location.origin);
+  }
  });
  root.addEventListener('click',e=>{if(!dd.hidden&&!e.target.closest('.dd')&&!e.target.closest('[data-a="pick"]'))dd.hidden=true;},true);
  // Isi ke Data Teknis INLINE, dengan konfirmasi bila isian evaluator sudah terisi dan berbeda (B)
