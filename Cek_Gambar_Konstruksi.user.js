@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.4.2
+// @version      1.4.3
 // @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -358,7 +358,7 @@ const CSS=`:host{all:initial}*{box-sizing:border-box}
 .m{width:min(1340px,100%);height:min(900px,100%);background:#fff;border-radius:18px;border-top:7px solid #FFF500;box-shadow:0 30px 90px rgba(0,0,0,.4);display:grid;grid-template-rows:auto 1fr auto;overflow:hidden;position:relative}
 .hd{display:flex;align-items:center;gap:16px;padding:14px 22px;border-bottom:1px solid #eaecf0}.hd img{height:38px}.hd h2{margin:0;font:800 21px/1.2 "Segoe UI",Arial}.hd .sub{font-size:13px;color:#475467;margin-top:2px}
 .x{all:unset;margin-left:auto;cursor:pointer;font-size:24px;color:#667085;padding:4px 10px;border-radius:8px}.x:hover{background:#f2f4f7}
-.bd{display:grid;grid-template-columns:1fr minmax(420px,500px);min-height:0}
+.bd{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,500px);grid-template-rows:minmax(0,1fr);min-height:0}.bd>*{min-width:0;min-height:0}
 .vw{background:#2f3337;display:grid;grid-template-rows:auto 1fr;min-height:0;position:relative}
 .tb{display:flex;align-items:center;gap:8px;padding:9px 12px;background:#24272a;color:#e4e7ec;font-size:13px}
 .tb button{all:unset;cursor:pointer;background:#3a3f44;border-radius:8px;padding:7px 11px;font-weight:700;color:#e4e7ec}.tb button:hover{background:#4a5056}
@@ -397,7 +397,7 @@ const CSS=`:host{all:initial}*{box-sizing:border-box}
 .cf .tw{overflow:auto;min-height:0}.cf table{width:100%;border-collapse:collapse;font-size:14px}.cf th{text-align:left;font-size:12px;color:#667085;font-weight:700;padding:8px 6px;border-bottom:1px solid #eaecf0;position:sticky;top:0;background:#fff}
 .cf td{padding:9px 6px;border-bottom:1px solid #f2f4f7;vertical-align:top;word-break:break-word;line-height:1.45}.cf td:first-child{width:30%}.cf s{color:#98a2b3}.cf .n{color:#067647;font-weight:700}.cf .e{color:#98a2b3;font-style:italic}.cf .same td{color:#667085;font-size:13px}
 .cfb{display:flex;justify-content:flex-end;gap:10px;margin-top:14px}
-.spin{width:28px;height:28px;border-radius:50%;border:3px solid #555;border-top-color:#FFF500;animation:r .8s linear infinite;margin:0 auto 10px}@keyframes r{to{transform:rotate(360deg)}}`;
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid #555;border-top-color:#FFF500;animation:r .8s linear infinite;margin:0 auto 10px}@keyframes r{to{transform:rotate(360deg)}}@keyframes fin{from{opacity:0}to{opacity:1}}@keyframes fout{to{opacity:0}}@keyframes pin{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:none}}@keyframes pout{to{opacity:0;transform:translateY(10px) scale(.98)}}@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes drop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}@keyframes glow{0%{box-shadow:0 0 0 0 rgba(255,214,0,.7)}100%{box-shadow:0 0 0 10px rgba(255,214,0,0)}}.back{animation:fin .2s ease-out}.back .m{animation:pin .32s cubic-bezier(.2,.9,.3,1)}.back.out{animation:fout .18s ease-in forwards}.back.out .m{animation:pout .18s ease-in forwards}.fm>*{animation:rise .3s cubic-bezier(.2,.9,.3,1) both}.fm>*:nth-child(1){animation-delay:25ms}.fm>*:nth-child(2){animation-delay:50ms}.fm>*:nth-child(3){animation-delay:75ms}.fm>*:nth-child(4){animation-delay:100ms}.fm>*:nth-child(5){animation-delay:125ms}.fm>*:nth-child(6){animation-delay:150ms}.fm>*:nth-child(7){animation-delay:175ms}.fm>*:nth-child(8){animation-delay:200ms}.fm>*:nth-child(9){animation-delay:225ms}.fm>*:nth-child(10){animation-delay:250ms}.fm>*:nth-child(11){animation-delay:275ms}.fm>*:nth-child(12){animation-delay:300ms}.fm>*:nth-child(13){animation-delay:325ms}.fm>*:nth-child(14){animation-delay:350ms}.fm>*:nth-child(15){animation-delay:375ms}.dd:not([hidden]){animation:drop .18s ease-out}.cv iframe,.cv .img{animation:fin .35s ease-out}.ov{animation:fin .18s ease-out}.ov .cf{animation:pin .26s cubic-bezier(.2,.9,.3,1)}.btn{transition:transform .15s,background .15s,box-shadow .15s,color .15s}.btn:not([disabled]):hover{transform:translateY(-1px)}.btn:not([disabled]):active{transform:scale(.97)}.in{transition:border-color .2s,box-shadow .2s,background .2s}.f.diff .in{animation:glow .6s ease-out}.di{transition:background .15s}.tb button,.chips button,.use{transition:background .15s,transform .15s}.tb button:active,.chips button:active{transform:scale(.96)}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 
 let open=false;
 async function openPopup(btn,opts={}){
@@ -441,7 +441,7 @@ async function openPopup(btn,opts={}){
   <div class="ft">${document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan')?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn" data-a="draft">Simpan draf</button><button class="btn p" data-a="fill">Isi ke Data Teknis INLINE →</button></div>
  </div></div>`;
  const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
- const close=()=>{open=false;host.remove();document.removeEventListener('keydown',onKey,true);if(opts.notify)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);};
+ const close=()=>{if(!open)return;open=false;document.removeEventListener('keydown',onKey,true);root.querySelector('.back')?.classList.add('out');setTimeout(()=>host.remove(),190);if(opts.notify)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);};
  const onKey=e=>{if(e.key==='Escape'&&!$('.ov')&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
  document.addEventListener('keydown',onKey,true);
  const values=()=>Object.fromEntries($$('[data-k]').filter(el=>!el.disabled).map(el=>[el.dataset.k,clean(el.value)]));
