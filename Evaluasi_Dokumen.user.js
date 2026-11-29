@@ -1,10 +1,11 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.1.3
+// @version      1.1.4
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
+// @match        https://formgen-perizinan.esdm.go.id/FormgenInline/*
 // @grant        none
 // @updateURL    https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Evaluasi_Dokumen.user.js
 // @downloadURL  https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Evaluasi_Dokumen.user.js
@@ -130,6 +131,26 @@ const AIRA_MODAL=(()=>{
 // Juga menyediakan panel "📝 Evaluasi dokumen" untuk pop up AIRA lain (Cek Lokasi Sumur,
 // Cek Gambar Konstruksi) lewat window.postMessage({kind:'AIRA_EVAL_OPEN', ...}).
 // =====================================================================================
+// ---- Di dalam iframe Data Teknis (formgen): kirim nama badan usaha/instansi/pokmas, seperti Cek Gambar Konstruksi ----
+if(location.hostname==='formgen-perizinan.esdm.go.id'){
+ const cl=s=>String(s??'').replace(/\s+/g,' ').trim();
+ const nm=s=>cl(s).replace(/\*\)/g,'').replace(/[:*]+$/,'').trim().toLowerCase();
+ const empty=v=>!v||/^(-+|pilih.*|—)$/i.test(cl(v));
+ const nama=()=>{
+  const rows=[];
+  for(const tr of document.querySelectorAll('tr')){const c=tr.querySelectorAll(':scope > td');if(c.length<2)continue;const k=nm(c[0].textContent);if(!/^nama\b/.test(k))continue;
+   const el=c[1].querySelector('input:not([type=hidden]):not([type=button]),textarea,select');let v;
+   if(el)v=el.tagName==='SELECT'?cl(el.selectedOptions[0]?.textContent):cl(el.value);else{const x=c[1].cloneNode(true);x.querySelectorAll('a,button,i,script,style,small,.help-block').forEach(y=>y.remove());v=cl(x.textContent);}
+   if(!empty(v))rows.push([k,v]);}
+  for(const re of [/^nama (pelaku usaha|perusahaan|badan usaha|instansi|kelompok)/,/^nama pemohon/]){const h=rows.find(([k])=>re.test(k));if(h)return h[1];}
+  return '';
+ };
+ window.addEventListener('message',e=>{
+  if(e.origin!=='https://ngantor.esdm.go.id'||e.source!==window.parent||e.data?.kind!=='AIRA_EVD_NAMA')return;
+  window.parent.postMessage({kind:'AIRA_EVD_NAMA_RESULT',nonce:e.data.nonce,nama:nama()},e.origin);
+ });
+ return;
+}
 if(window!==window.top)return;
 const SOURCE='Evaluasi Dokumen';
 document.documentElement.setAttribute('data-aira-evd','1'); // penanda: tombol 📝 di pop up AIRA lain hanya tampil bila script ini terpasang
@@ -150,6 +171,18 @@ function nameIn(doc){
 }
 async function companyName(){
  const here=nameIn(document);if(here)return here;
+ // 1) Dari iframe Data Teknis (sumber yang sama dengan Cek Gambar Konstruksi & Cek Lokasi Sumur)
+ const fromFrame=await new Promise(res=>{
+  const ifr=document.querySelector('#fgenFormIframe');if(!ifr?.contentWindow)return res('');
+  let origin='';try{origin=new URL(ifr.src,location.href).origin;}catch{}
+  if(origin!=='https://formgen-perizinan.esdm.go.id')return res('');
+  const nonce=crypto.randomUUID();
+  const h=e=>{if(e.source===ifr.contentWindow&&e.origin===origin&&e.data?.kind==='AIRA_EVD_NAMA_RESULT'&&e.data.nonce===nonce){clearTimeout(t);window.removeEventListener('message',h);res(clean(e.data.nama));}};
+  const t=setTimeout(()=>{window.removeEventListener('message',h);res('');},4000);
+  window.addEventListener('message',h);ifr.contentWindow.postMessage({kind:'AIRA_EVD_NAMA',nonce},origin);
+ });
+ if(fromFrame)return fromFrame;
+ // 2) Cadangan: halaman Profile Perusahaan (step1)
  const key='aira-evd-nama:'+(labeled('Nomor Tracking')||location.pathname);
  try{const c=sessionStorage.getItem(key);if(c)return c;}catch{}
  const re=/(?:https:\/\/ngantor\.esdm\.go\.id)?\/inline\/internal\/(?:PermohonanIzinStaf|PermohonanIzinPre)\/step1\/[^"'\s<>]+/;
