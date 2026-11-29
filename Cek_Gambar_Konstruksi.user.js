@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.4.4
+// @version      1.5
 // @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -152,10 +152,12 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   ['jpompa',['JENIS_POMPA'],/jenis pompa/],
   ['kpompa',['KAPASITAS_POMPA'],/kapasitas pompa/],
   ['ppompa',['POSISIS_KEDALAMAN_POMPA','POSISI_KEDALAMAN_POMPA'],/posisi kedalaman pompa|kedudukan pompa/],
-  ['akuifer',['KEDALAMAN_AKUIFER'],/akuifer/]
+  ['akuifer',['KEDALAMAN_AKUIFER'],/akuifer/],
+  ['peruntukan',['PERUNTUKAN_PENGGUNAAN_SUMUR_BOR','PERUNTUKAN_PENGGUNAAN_AIR_TANAH','PERUNTUKAN_PENGGUNAAN'],/^peruntukan penggunaan/],
+  ['mck',['PERUNTUKAN_MCK','PERUNTUKAN_MCK_NON_MCK','MCK_NON_MCK','MCK'],/mck/]
  ];
  // Persetujuan Penggunaan Air Tanah (satu form; label pemohon = label evaluator tanpa "Input Evaluator").
- const SETUJU=[['nomor','Nomor Urut Sumur Bor/Gali','NOMOR_URUT_SUMUR_BOR_EVALUATOR'],['kedalaman','Kedalaman Sumur Bor','KEDALAMAN_SUMUR_BOR_EVALUATOR'],['dpipa','Diameter Sumur Bor','DIAMETER_SUMUR_BOR_EVALUATOR'],['screen','Kedudukan Saringan','KEDUDUKAN_SARINGAN_EVALUATOR'],['jpompa','Jenis Pompa','JENIS_POMPA_EVALUATOR'],['kpompa','Kapasitas Pompa','KAPASITAS_POMPA_EVALUATOR'],['ppompa','Kedudukan Pompa','KEDUDUKAN_POMPA_EVALUATOR'],['akuifer','Kedalaman Akuifer yang Disadap','KEDALAMAN_AKUIFER_EVALUATOR']];
+ const SETUJU=[['nomor','Nomor Urut Sumur Bor/Gali','NOMOR_URUT_SUMUR_BOR_EVALUATOR'],['kedalaman','Kedalaman Sumur Bor','KEDALAMAN_SUMUR_BOR_EVALUATOR'],['dpipa','Diameter Sumur Bor','DIAMETER_SUMUR_BOR_EVALUATOR'],['screen','Kedudukan Saringan','KEDUDUKAN_SARINGAN_EVALUATOR'],['jpompa','Jenis Pompa','JENIS_POMPA_EVALUATOR'],['kpompa','Kapasitas Pompa','KAPASITAS_POMPA_EVALUATOR'],['ppompa','Kedudukan Pompa','KEDUDUKAN_POMPA_EVALUATOR'],['akuifer','Kedalaman Akuifer yang Disadap','KEDALAMAN_AKUIFER_EVALUATOR'],['peruntukan','Peruntukan Air Tanah','PERUNTUKAN_AIR_TANAH_EVALUATOR'],['mck','Peruntukan MCK/Non MCK','PERUNTUKAN_MCK_EVALUATOR']];
  // Persetujuan Sumur Pantau/Imbuhan.
  const IMBUHAN=[['nomor','Nomor Urut Sumur','NOMOR_URUT_SUMUR_BOR_EVALUATOR'],['kedalaman','Kedalaman Sumur','KEDALAMAN_SUMUR_EVALUATOR'],['jpipa','Jenis Pipa Konstruksi','JENIS_PIPA_KONSTRUKSI_EVALUATOR'],['dpipa','Diameter Pipa Konstruksi','DIAMETER_PIPA_KONSTRUKSI_EVALUATOR'],['semen','Kedudukan Semen Penyekat','KEDUDUKAN_SEMEN_PENYEKAT_EVALUATOR'],['screen','Kedudukan Saringan','KEDUDUKAN_SARINGAN_EVALUATOR'],['kerikil','Kedudukan Kerikil Pembalut','KEDUDUKAN_KERIKIL_PEMBALUT_EVALUATOR']];
  const editable=el=>el&&!el.disabled&&!el.readOnly&&!['hidden','button','submit','file','image','reset'].includes((el.type||'').toLowerCase());
@@ -214,7 +216,8 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
    const setuju=!!single.querySelector('[name="__JUMLAH_MAKSIMUM_PENGAMBILAN_AIR_TANAH_EVALUATOR"],[name="JUMLAH_MAKSIMUM_PENGAMBILAN_AIR_TANAH_EVALUATOR"]');
    const map=setuju?SETUJU:IMBUHAN,fields=[];
    for(const [key,label,name] of map){
-    const el=byName(single,name);
+    let el=byName(single,name);
+    if(!el&&key==='mck')for(const r of rows(single)){if(!/mck/.test(r.label))continue;const x=r.cell.querySelector('input:not([type=hidden]):not([type=button]),textarea,select');if(editable(x)){el=x;break;}}
     if(!el){fields.push({key,missing:true});continue;}
     fields.push({key,el,label:labelOf(el,label),current:el.tagName==='SELECT'?'':(empty(valueOf(el))?'':valueOf(el)),select:el.tagName==='SELECT',pemohon:rowValue(single,label,el),options:el.tagName==='SELECT'?[...el.options].map(o=>clean(o.textContent)).filter(t=>!empty(t)):null});
    }
@@ -254,7 +257,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   try{
    const p=plan();
    if(e.data.mode==='read'){
-    reply({result:{kind:p.kind,nama:p.nama,fields:p.fields.map(f=>f.missing?{key:f.key,missing:true}:{key:f.key,label:f.label,current:f.current,pemohon:f.pemohon,options:f.options,num:/^__/.test(f.el.name||'')||/^-?\d{1,3}(\.\d{3})*,\d+$/.test(f.current)})}});
+    reply({result:{kind:p.kind,nama:p.nama,fields:p.fields.map(f=>f.missing?{key:f.key,missing:true}:{key:f.key,label:f.label,current:f.current,selCur:f.select&&!empty(valueOf(f.el))?valueOf(f.el):'',select:f.select,pemohon:f.pemohon,options:f.options,num:/^__/.test(f.el.name||'')||/^-?\d{1,3}(\.\d{3})*,\d+$/.test(f.current)})}});
     return;
    }
    const values=e.data.values||{},list=[];
@@ -341,8 +344,8 @@ async function loadFile(item){
 
 // Susunan isian per jenis form. [key, label, satuan, opsi]
 const LAYOUT={
- izin:[[['nomor','Nomor Urut Sumur Bor / Gali',''],['kedalaman','Kedalaman Konstruksi Sumur Bor / Gali','m']],[['screen','Rentang Kedalaman Screen','m',{ta:1}]],[['grouting','Rentang Kedalaman Cement Grouting','m']],[['dlubang','Diameter Lubang Bor','inchi'],['dpipa','Diameter Pipa Konstruksi Sumur Bor / Gali','inchi']],[['jpompa','Jenis Pompa','',{sel:1}],['kpompa','Kapasitas Pompa','HP'],['ppompa','Posisi Kedalaman Pompa','m']],[['akuifer','Kedalaman Akuifer Yang Disadap','m',{tip:1}]]],
- setuju:[[['nomor','Nomor Urut Sumur Bor/Gali',''],['kedalaman','Kedalaman Sumur Bor','m']],[['dpipa','Diameter Sumur Bor','inchi'],['screen','Kedudukan Saringan','m.bmt']],[['jpompa','Jenis Pompa','',{sel:1}],['kpompa','Kapasitas Pompa','HP'],['ppompa','Kedudukan Pompa','m.bmt']],[['akuifer','Kedalaman Akuifer yang Disadap','m.bmt',{tip:1}]]],
+ izin:[[['nomor','Nomor Urut Sumur Bor / Gali',''],['kedalaman','Kedalaman Konstruksi Sumur Bor / Gali','m']],[['screen','Rentang Kedalaman Screen','m',{ta:1}]],[['grouting','Rentang Kedalaman Cement Grouting','m']],[['dlubang','Diameter Lubang Bor','inchi'],['dpipa','Diameter Pipa Konstruksi Sumur Bor / Gali','inchi']],[['jpompa','Jenis Pompa','',{sel:1}],['kpompa','Kapasitas Pompa','HP'],['ppompa','Posisi Kedalaman Pompa','m']],[['akuifer','Kedalaman Akuifer Yang Disadap','m',{tip:1}]],[['peruntukan','Peruntukan Penggunaan Sumur Bor / Gali','',{opt:1}],['mck','Peruntukan MCK/Non MCK','',{opt:1}]]],
+ setuju:[[['nomor','Nomor Urut Sumur Bor/Gali',''],['kedalaman','Kedalaman Sumur Bor','m']],[['dpipa','Diameter Sumur Bor','inchi'],['screen','Kedudukan Saringan','m.bmt']],[['jpompa','Jenis Pompa','',{sel:1}],['kpompa','Kapasitas Pompa','HP'],['ppompa','Kedudukan Pompa','m.bmt']],[['akuifer','Kedalaman Akuifer yang Disadap','m.bmt',{tip:1}]],[['peruntukan','Peruntukan Air Tanah','',{opt:1}],['mck','Peruntukan MCK/Non MCK','',{opt:1,hideMiss:1}]]],
  imbuhan:[[['nomor','Nomor Urut Sumur',''],['kedalaman','Kedalaman Sumur','m']],[['jpipa','Jenis Pipa Konstruksi',''],['dpipa','Diameter Pipa Konstruksi','inchi']],[['semen','Kedudukan Semen Penyekat','m.bmt']],[['screen','Kedudukan Saringan','m.bmt',{ta:1}]],[['kerikil','Kedudukan Kerikil Pembalut','m.bmt']]]
 };
 const NOTE={setuju:'Form Persetujuan tidak memiliki kolom <b>Cement Grouting</b> dan <b>Diameter Lubang Bor</b>, jadi tidak ditampilkan.',imbuhan:'Form Sumur Pantau/Imbuhan tidak memiliki kolom pompa dan akuifer, jadi tidak ditampilkan.'};
@@ -421,7 +424,11 @@ async function openPopup(btn,opts={}){
   // Isian awal: draf atau isian evaluator yang sudah ada. Data pemohon hanya ditampilkan sebagai pembanding (bisa diklik untuk dipakai).
   const init=draft[key]??(f.current||'');
   let inp;
-  if(o.sel){const opts=['Submersible','Sentrifugal'];const v=/centri|sentri/i.test(init)?'Sentrifugal':/submer/i.test(init)?'Submersible':'';inp=`<select data-k="${key}" ${miss?'disabled':''}><option value="">— pilih —</option>${opts.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;}
+  if(o.hideMiss&&miss)return '';
+  if(o.opt){const cur=draft[key]??(f.current||f.selCur||'');
+   if(f.select&&f.options?.length){inp=`<select data-k="${key}" ${miss?'disabled':''}><option value="">— pilih —</option>${f.options.map(x=>`<option ${norm(x)===norm(cur)?'selected':''}>${esc(x)}</option>`).join('')}</select>`;}
+   else inp=`<input data-k="${key}" value="${esc(cur)}" ${miss?'disabled':''}>`;}
+  else if(o.sel){const opts=['Submersible','Sentrifugal'];const v=/centri|sentri/i.test(init)?'Sentrifugal':/submer/i.test(init)?'Submersible':'';inp=`<select data-k="${key}" ${miss?'disabled':''}><option value="">— pilih —</option>${opts.map(x=>`<option ${x===v?'selected':''}>${x}</option>`).join('')}</select>`;}
   else if(o.ta)inp=`<textarea data-k="${key}" rows="2" ${miss?'disabled':''}>${esc(init)}</textarea>`;
   else inp=`<input data-k="${key}" ${f.num?'data-num="1" inputmode="decimal"':''} value="${esc(f.num&&init?fmtNum(init):init)}" ${miss?'disabled':''}>`;
   return `<label class="f${miss?' miss':''}" data-f="${key}"><span class="l">${esc(label)}</span><span class="in">${inp}${unit?`<i>${unit}</i>`:''}</span><em class="pm" data-pm="${key}">${miss?'Kolom ini tidak ditemukan di form INLINE':''}</em></label>`;
@@ -464,7 +471,7 @@ async function openPopup(btn,opts={}){
  // Kolom angka: tampil 2 desimal seperti INLINE saat kursor keluar dari kotak.
  root.addEventListener('focusout',e=>{const el=e.target;if(el.dataset?.num&&clean(el.value)){el.value=fmtNum(el.value);refresh();}});
  // Klik "pakai" = salin nilai pemohon ke isian
- root.addEventListener('click',e=>{const u=e.target.closest('[data-use]');if(!u)return;e.preventDefault();const k=u.dataset.use,el=$(`[data-k="${k}"]`),p=F[k]?.pemohon||'';if(!el)return;if(el.tagName==='SELECT')el.value=/centri|sentri/i.test(p)?'Sentrifugal':/submer/i.test(p)?'Submersible':'';else el.value=el.dataset.num?fmtNum(p):p;refresh();});
+ root.addEventListener('click',e=>{const u=e.target.closest('[data-use]');if(!u)return;e.preventDefault();const k=u.dataset.use,el=$(`[data-k="${k}"]`),p=F[k]?.pemohon||'';if(!el)return;if(el.tagName==='SELECT'&&k!=='jpompa'){const o=[...el.options].find(x=>norm(x.textContent)===norm(p));el.value=o?o.value:el.value;}else if(el.tagName==='SELECT')el.value=/centri|sentri/i.test(p)?'Sentrifugal':/submer/i.test(p)?'Submersible':'';else el.value=el.dataset.num?fmtNum(p):p;refresh();});
  // Sisipkan kode akuifer
  let lastAk=null;$('[data-k="akuifer"]')?.addEventListener('focus',e=>lastAk=e.target);
  root.addEventListener('click',e=>{
