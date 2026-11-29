@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.36.1
+// @version      1.37
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -353,6 +353,36 @@ function readFrame(frame,wantWell=false){
   const timer=setTimeout(()=>finish(wantWell?null:[]),2000);
   window.addEventListener('message',handler);frame.contentWindow.postMessage({kind:'OSS_KML_READ',nonce},origin);
  });
+}
+// Bagian "Masa Berlaku Izin" di halaman INLINE (Jumlah Tahun / Jumlah Bulan Berlaku Izin). Bulan diisi 0.
+function masaSelect(re){
+ for(const l of document.querySelectorAll('label')){
+  if(!re.test(clean(l.textContent)))continue;
+  const id=l.getAttribute('for');if(id){const x=document.getElementById(id);if(x?.tagName==='SELECT')return x;}
+  let n=l.parentElement;for(let i=0;i<4&&n;i++,n=n.parentElement){const x=n.querySelector('select');if(x)return x;}
+ }
+ return null;
+}
+function masaOption(sel,n,unit){
+ return [...sel.options].find(o=>new RegExp('^\\s*'+n+'\\s*'+unit,'i').test(clean(o.textContent)))||[...sel.options].find(o=>clean(o.value)===String(n));
+}
+function masaRows(years,apply){
+ const rows=[],y=Number(String(years??'').replace(',','.'));
+ const parts=[[/jumlah\s+tahun\s+berlaku/i,y,'Tahun'],[/jumlah\s+bulan\s+berlaku/i,0,'Bulan']];
+ for(const [re,n,unit] of parts){
+  const label='Masa Berlaku Izin · Jumlah '+unit,sel=masaSelect(re);
+  const row={label,current:sel?clean(sel.selectedOptions[0]?.textContent):'',value:n+' '+unit,note:''};
+  if(!sel){row.status='skip';row.note='bagian Masa Berlaku Izin tidak ditemukan di halaman ini';rows.push(row);continue;}
+  if(!Number.isInteger(n)||n<0){row.status='skip';row.note='masa berlaku bukan angka tahun';rows.push(row);continue;}
+  const opt=masaOption(sel,n,unit);
+  if(!opt){row.status='skip';row.note='pilihan "'+n+' '+unit+'" tidak ada di daftar';rows.push(row);continue;}
+  if(!apply){row.status='plan';rows.push(row);continue;}
+  sel.value=opt.value;for(const t of ['input','change'])sel.dispatchEvent(new Event(t,{bubbles:true}));
+  try{const w=typeof unsafeWindow!=='undefined'?unsafeWindow:window;if(w.jQuery)w.jQuery(sel).trigger('change');}catch{}
+  sel.style.background='#fff6c7';sel.style.outline='2px solid #e0b100';
+  row.status=sel.value===opt.value?'done':'fail';row.note=row.status==='done'?(unit==='Bulan'?'lalu klik "Simpan Masa Berlaku Izin"':''):'isi manual';rows.push(row);
+ }
+ return rows;
 }
 function fillFrame(plan,apply){
  try{if(FILL_PAIRS.some(([e])=>document.getElementById(e))||document.querySelector('[name="NOMOR_URUT_SUMUR_BOR_EVALUATOR"]'))return fillRun(document,plan,apply);}catch(e){return Promise.reject(e);}
@@ -756,7 +786,7 @@ function showReport(sections,plain,fill){
      const res=await fill.apply(overrides);confirmBox.textContent='';
      const ok=res.filter(r=>r.status==='done').length,bad=res.filter(r=>r.status!=='done').length;
      const done=el('div','ask');done.style.background=bad?'#fff4d6':'#e3f6e8';done.style.borderColor=bad?'#eadca7':'#b7e2c3';if(!bad)done.style.color='#14692e';
-     done.append(el('strong',null,ok+' isian terisi'+(bad?', '+bad+' perlu diisi manual':'')),el('div',null,'Rapikan Alamat Lokasi Sumur, periksa kembali isian yang ditandai kuning, lalu simpan formulir seperti biasa.'));
+     done.append(el('strong',null,ok+' isian terisi'+(bad?', '+bad+' perlu diisi manual':'')),el('div',null,'Rapikan Alamat Lokasi Sumur, periksa kembali isian yang ditandai kuning, lalu simpan formulir seperti biasa.'+(res.some(r=>/^Masa Berlaku Izin/.test(r.label)&&r.status==='done')?' Masa Berlaku Izin juga terisi: klik "Simpan Masa Berlaku Izin".':'')));
      confirmBox.append(done,table(res,true));
      const bar2=el('div');bar2.style.cssText='display:flex;gap:8px;justify-content:flex-end;margin-top:12px';
      const back2=el('button','b close','Kembali ke hasil cek');bar2.append(back2);confirmBox.append(bar2);back2.onclick=()=>{showMain();fillBtn.disabled=false;};
@@ -823,7 +853,9 @@ check.onclick=async()=>{
    if(ADVICE.multi)warnings.push('Titik berada di lebih dari satu wilayah administrasi; alamat memakai wilayah pertama, periksa kembali.');
    if(!ADVICE.years)warnings.push('Masa berlaku tidak diisi otomatis (saran bukan angka tahun).');
    if(!skala)warnings.push('Skala usaha tidak diisi otomatis (belum terbaca dari hasil cek).');
-   fill={plan,warnings,preview:()=>fillFrame(plan,false),apply:overrides=>fillFrame({...plan,overrides:overrides||{}},true)};
+   // Masa Berlaku Izin di halaman INLINE ikut diisi (tahun dari saran/isian yang diedit, bulan 0).
+   const yearsOf=o=>{const v=o&&o['Masa Berlaku (tahun)'];return v!=null&&/^\d+$/.test(clean(v))?Number(clean(v)):ADVICE.years;};
+   fill={plan,warnings,preview:async()=>[...await fillFrame(plan,false),...(ADVICE.years?masaRows(ADVICE.years,false):[])],apply:async overrides=>[...await fillFrame({...plan,overrides:overrides||{}},true),...(ADVICE.years?masaRows(yearsOf(overrides),true):[])]};
   }
   showReport({who:pemohon,meta,subtitle:'Sumur '+(well.name||'—')+' · Bujur '+point[0]+' · Lintang '+point[1],items:[
    {title:'Lokasi proyek (OSS)',badge:{tone,text:overallShown}},
