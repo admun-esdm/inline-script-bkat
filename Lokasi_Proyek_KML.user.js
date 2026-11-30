@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.38
+// @version      1.39
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -659,17 +659,20 @@ async function jarakSection(point,nama,region,well){
   list.push({...w,d:ok?jarakMeter(point.map(Number),p):null,samaNo:nomorIni!=null&&nomorSumur(w.sumur)===nomorIni});
  }
  list.sort((a,b)=>(a.d??1e12)-(b.d??1e12));
- if(!list.length){sec.badge={tone:'ok',text:'Tidak ada sumur lain milik '+clean(nama)};sec.lines.push('Dicari di Form Data Teknis Evaluator (tanpa PT, CV, dan SB x): tidak ditemukan sumur lain.');return sec;}
+ const tunggal='Tidak ada kepemilikan sumur lebih dari satu untuk '+clean(nama);
+ const metaDasar={m:aturan.m,kep:aturan.kep,zona:'Zona '+zone+' CAT '+area.cat,nama:clean(nama),near:[]};
+ if(!list.length){sec.badge={tone:'ok',text:tunggal};sec.lines.push('Dicari di Form Data Teknis Evaluator (tanpa PT, CV, dan SB x): tidak ditemukan sumur lain selain sumur yang dimohonkan.');sec.meta={...metaDasar,tunggal:true};return sec;}
  // Nomor sumur sama dengan sumur ini = sumur yang sama dari izin sebelumnya (mis. perpanjangan): tidak dihitung jaraknya.
  const isSame=w=>w.samaNo||(w.d!=null&&w.d<5);
  const same=list.filter(isSame),near=aturan.m?list.filter(w=>!isSame(w)&&w.d!=null&&w.d<aturan.m):[];
- sec.badge=near.length?{tone:'bad',text:'Terdapat '+near.length+' sumur yang memiliki jarak kurang dari '+aturan.m+' meter'}:aturan.m?{tone:'ok',text:'Semua sumur memiliki jarak aman dengan sumur yang dimohonkan'}:{tone:'mid',text:list.length+' sumur lain ditemukan'};
+ const lain=list.filter(w=>!isSame(w));
+ sec.badge=!lain.length?{tone:'ok',text:tunggal}:near.length?{tone:'bad',text:'Terdapat '+near.length+' sumur yang memiliki jarak kurang dari '+aturan.m+' meter'}:aturan.m?{tone:'ok',text:'Semua sumur memiliki jarak aman dengan sumur yang dimohonkan'}:{tone:'mid',text:list.length+' sumur lain ditemukan'};
  // Alasan: jarak minimal berlaku terhadap SETIAP sumur lain; cukup satu sumur yang terlalu dekat untuk diberi peringatan.
  const nm=w=>clean(w.sumur)||'Baris '+w.row;
  const samaNo=list.filter(w=>w.samaNo),samaKoord=list.filter(w=>!w.samaNo&&w.d!=null&&w.d<5);
  if(samaNo.length)sec.lines.push(samaNo.map(nm).join(', ')+' adalah sumur yang dimohonkan (data izin sebelumnya), tidak dihitung dalam aturan jarak.');
  if(samaKoord.length)sec.lines.push('Koordinat '+samaKoord.map(nm).join(', ')+' sama dengan sumur ini: periksa apakah sumur yang sama atau koordinat yang keliru.');
- sec.lines.push(list.length+' sumur lain milik '+clean(nama)+' di Form Data Teknis Evaluator'+(r.more?' (300 pertama)':'')+(list.length>15?', 15 terdekat ditampilkan':'')+':');
+ sec.lines.push(!lain.length?'Data sumur ini di Form Data Teknis Evaluator:':list.length+' sumur lain milik '+clean(nama)+' di Form Data Teknis Evaluator'+(r.more?' (300 pertama)':'')+(list.length>15?', 15 terdekat ditampilkan':'')+':');
  const jarakTeks=(d,w)=>(d==null?'koordinat tidak terbaca':d<5?'sama (0 m)':d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m')+(w&&w.samaNo?' (sumur sama)':'');
  const shown=list.slice(0,15);
  sec.table={head:['Sumur','Jarak','Bujur','Lintang','ID OSS','Tracking'],
@@ -677,7 +680,7 @@ async function jarakSection(point,nama,region,well){
   warn:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d<aturan.m),
   pass:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d>=aturan.m)};
  sec.plainRows=sec.table.rows.map(r=>'  '+r.join(' | '));
- sec.meta={m:aturan.m,kep:aturan.kep,zona:'Zona '+zone+' CAT '+area.cat,nama:clean(nama),near:near.map(w=>({n:nm(w),d:Math.round(w.d)}))};
+ sec.meta={...metaDasar,near:near.map(w=>({n:nm(w),d:Math.round(w.d)})),tunggal:!lain.length};
  return sec;
 }
 // ---------- Izin Perpanjangan: kesesuaian koordinat SIPA lama dengan data teknis INLINE (toleransi 50 m) ----------
@@ -862,6 +865,7 @@ function showReport(sections,plain,fill){
   const jar=find('^jarak antarsumur');
   if(jar?.meta){const m=jar.meta;
    if(m.near.length)issues.push('Terdapat '+m.near.length+' sumur milik '+m.nama+' yang memiliki jarak kurang dari '+m.m+' meter dengan sumur yang dimohonkan ('+m.near.map(x=>x.n+': '+x.d+' m').join('; ')+'), tidak sesuai ketentuan jarak antarsumur '+m.zona+' ('+m.kep+'). Mohon titik sumur disesuaikan.');
+   else if(m.tunggal)info.push('tidak ada kepemilikan sumur lebih dari satu untuk '+m.nama+' di Form Data Teknis Evaluator');
    else if(m.m)info.push('jarak dengan sumur lain milik perusahaan memenuhi jarak minimal '+m.m+' meter ('+m.zona+')');}
   const sp=find('^koordinat sipa');
   if(sp?.state){const d=sp.state.d.toFixed(1).replace('.',',');
