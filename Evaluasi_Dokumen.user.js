@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.2.1
+// @version      1.2.2
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -317,7 +317,7 @@ textarea.ur:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}
 .btn{all:unset;box-sizing:border-box;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:42px;padding:0 18px;white-space:nowrap;cursor:pointer;border-radius:10px;border:1px solid #d0d5dd;font:700 14px/1 "Segoe UI",Arial,sans-serif;background:#fff;color:#101828;box-shadow:0 1px 2px rgba(16,24,40,.06)}
 .btn:hover{background:#f9fafb}.btn.p{background:#FFF500;border-color:#e3cf00;color:#000}.btn.p:hover{background:#f5e900}.btn.gh{border-color:transparent;background:transparent;box-shadow:none;color:#475467}.btn[disabled]{opacity:.5;cursor:default}`;
 // Isi kontainer dengan isian evaluasi untuk dokumen d. Kembalikan {save()}.
-function evalForm(box,d,{suggest}={}){
+function evalForm(box,d,{suggest,auto}={}){
  let status='';
  box.innerHTML=`<div><div class="lb">Keterangan</div><div class="seg"><button type="button" class="y" data-s="Setuju">✓ Setuju</button><button type="button" class="t" data-s="Tolak">✕ Tolak</button></div></div>
  <div><div class="lb">Uraian</div><textarea class="ur" placeholder="Tulis catatan evaluasi dokumen ini…"></textarea>
@@ -334,6 +334,8 @@ function evalForm(box,d,{suggest}={}){
  const st=pageStatus(d);
  loadForm(d).then(f=>{const rl=box.querySelector('.rl');rl.innerHTML=f.riwayat.length?f.riwayat.map(t=>`<div class="e">${esc(t)}</div>`).join(''):(st.text?`<div class="e">${esc(st.text)}</div>`:'Belum ada catatan.');})
   .catch(e=>{box.querySelector('.rl').textContent=st.text||('Riwayat tidak terbaca: '+e.message);});
+ // Dibuka dengan isian otomatis (mis. Kesimpulan Cek Lokasi Sumur): uraian & keterangan langsung terisi, evaluator tinggal memeriksa.
+ if(auto&&suggest){ta.value=suggest.text;if(suggest.status)setStatus(suggest.status);box.querySelector('[data-sg]')?.remove();}
  return {
   async save(){
    msg.hidden=true;
@@ -564,8 +566,8 @@ function openSide(req){
  root.innerHTML=`<style>${CSS_SIDE}</style><div class="pn" role="dialog" aria-label="Evaluasi dokumen"><div class="ph"><div><b>📝 Evaluasi dokumen</b><small>dari ${esc(req.source||'AIRA')}</small></div><button class="x" data-a="close">${esc(req.back||'✕ Tutup')}</button></div>
  <div class="pb"><div><div class="lb">Persyaratan yang dievaluasi</div><select class="ds">${docs.map(d=>`<option value="${d.id}" ${d===pick?'selected':''}>${d.no}. ${esc(d.title)}${tag(d)}</option>`).join('')}</select></div><div class="ev" style="display:flex;flex-direction:column;gap:14px"></div></div>
  <div class="pf"><button class="btn gh" data-a="close">Batal</button><button class="btn p" data-a="save">Simpan ke INLINE</button></div></div>`;
- let form=evalForm(root.querySelector('.ev'),pick,{suggest:req.suggest});
- root.querySelector('.ds').addEventListener('change',e=>{pick=docs.find(d=>d.id===e.target.value);form=evalForm(root.querySelector('.ev'),pick,{suggest:req.suggest});});
+ let form=evalForm(root.querySelector('.ev'),pick,{suggest:req.suggest,auto:req.auto});
+ root.querySelector('.ds').addEventListener('change',e=>{pick=docs.find(d=>d.id===e.target.value);form=evalForm(root.querySelector('.ev'),pick,{suggest:req.suggest,auto:req.auto});});
  const close=()=>{host.remove();if(side===host)side=null;document.removeEventListener('keydown',onKey,true);};
  const onKey=e=>{if(e.key==='Escape'&&side===host){e.stopPropagation();close();}};document.addEventListener('keydown',onKey,true);
  root.addEventListener('click',async e=>{
@@ -578,7 +580,7 @@ function openSide(req){
 window.addEventListener('message',e=>{
  if(e.source!==window||e.origin!==location.origin||e.data?.kind!=='AIRA_EVAL_OPEN')return;
  const d=e.data;
- openSide({source:clean(d.source).slice(0,60),docId:d.docId?String(d.docId):'',prefer:typeof d.prefer==='string'?d.prefer.slice(0,200):'',back:typeof d.back==='string'?d.back.slice(0,40):'',
+ openSide({source:clean(d.source).slice(0,60),docId:d.docId?String(d.docId):'',prefer:typeof d.prefer==='string'?d.prefer.slice(0,200):'',back:typeof d.back==='string'?d.back.slice(0,40):'',auto:d.auto===true,
   suggest:d.suggest&&typeof d.suggest.text==='string'?{label:clean(d.suggest.label).slice(0,60)||'Pakai saran',text:String(d.suggest.text).slice(0,4000),status:['Setuju','Tolak'].includes(d.suggest.status)?d.suggest.status:''}:null});
 });
 

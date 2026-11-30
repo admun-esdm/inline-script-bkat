@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.11
+// @version      3.12
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -348,6 +348,21 @@ function labeled(doc,label,root=doc){
 }
 const detail=l=>labeled(document,l,document.querySelector('#detilPermohonan')||document);
 const MONITOR=/^\/inline\/internal\/Monitoring-izin\//i.test(location.pathname);
+// Jembatan untuk Cek Lokasi Sumur: cari sumur lain milik perusahaan di Master data (token & URL hanya ada di script ini).
+(()=>{const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;
+ W.addEventListener('message',e=>{
+  if(e.origin!==location.origin||(e.source!==W&&e.source!==window)||!e.data||e.data.kind!=='AIRA_SUMUR_CARI')return;
+  const nonce=String(e.data.nonce||''),nama=String(e.data.nama||'').slice(0,200);
+  const send=o=>W.postMessage({kind:'AIRA_SUMUR_HASIL',nonce,...o},location.origin);
+  if(!String(WEB_APP_URL||'').startsWith('https://script.google.com/macros/s/')||!TOKEN||TOKEN==='ISI_TOKEN_DI_SINI'){send({ok:false,message:'Token Data Lengkap belum diisi di PC ini (ikon Tampermonkey → Pengaturan INLINE).'});return;}
+  GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action:'sumur_perusahaan',data:{nama}}),timeout:30000,
+   onload:r=>{let j=null;try{j=JSON.parse(r.responseText);}catch{}
+    if(!j)send({ok:false,message:'Jawaban server tidak terbaca (HTTP '+r.status+').'});
+    else if(j.ok===false)send({ok:false,message:/Paket ini hanya menerima/.test(j.message||'')?'Apps Script Penerima belum diperbarui (perlu versi dengan pencarian sumur perusahaan).':j.message});
+    else send({ok:true,rows:Array.isArray(j.rows)?j.rows:[],more:!!j.more});},
+   onerror:()=>send({ok:false,message:'Koneksi ke Apps Script gagal.'}),ontimeout:()=>send({ok:false,message:'Pencarian sumur terlalu lama (lebih dari 30 detik).'})});
+ });
+})();
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function number(s,label){
  const t=clean(s).replace(/\s/g,'');
