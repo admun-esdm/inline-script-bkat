@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Data Wilayah Sumur
 // @namespace    inline-wilayah
-// @version      1.3.13
+// @version      1.3.14
 // @description  Impor data wilayah dan cocokkan koordinat untuk alat INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -148,8 +148,13 @@ function parseScreen(raw){
  return parts.map(part=>{const m=part.match(/^(\d+(?:[.,]\d+)?)\s*-\s*(\d+(?:[.,]\d+)?)\s*(?:m\s*\.?\s*bmt\.?|m)?$/i);if(!m)throw Error('Rentang screen tidak dikenali: '+part+'. Gunakan contoh 100-120; 140-160 (m.bmt).');const lo=Number(m[1].replace(',','.')),hi=Number(m[2].replace(',','.'));if(hi<=lo)throw Error('Ujung rentang screen harus lebih dalam dari awal: '+part);return {lo,hi};});
 }
 function adminKey(f){return JSON.stringify(['WADMKD','WADMKC','WADMKK','WADMPR','CAT'].map(k=>clean(f.a[k])));}
-function depthEvaluation(raw,cat,upper,middle){
- const warnings=[],details=[];let ranges;try{ranges=parseScreen(raw);if(!ranges.length)throw Error('Rentang screen kosong.');}catch(e){return {complete:false,summary:e.message,zone:null,debit:null};}
+// Sumur tanpa pipa saringan (umumnya sumur gali): Rentang Screen kosong/"-" → sistem akuifer dibaca dari kedalaman sumur (0 s.d. kedalaman).
+function tanpaScreen(raw,kedalaman){const s=clean(raw);if(/\d/.test(s))return null;const k=Number(String(kedalaman??'').replace(',','.'));return Number.isFinite(k)&&k>0?k:0;}
+function depthEvaluation(raw,cat,upper,middle,kedalaman){
+ const warnings=[],details=[];let ranges;const gali=tanpaScreen(raw,kedalaman);
+ if(gali)ranges=[{lo:0,hi:gali}];
+ else if(gali===0)return {complete:false,summary:'Rentang screen kosong/tidak ada pipa saringan, dan Kedalaman Sumur belum terbaca. Untuk sumur gali, isi Kedalaman Sumur pada form evaluator; sistem akuifer dihitung dari 0 sampai kedalaman sumur.',zone:null,debit:null};
+ else try{ranges=parseScreen(raw);if(!ranges.length)throw Error('Rentang screen kosong.');}catch(e){return {complete:false,summary:e.message,zone:null,debit:null};}
  const free=ranges.some(r=>r.lo<40),jakarta=/^(?:CAT\s+)?Jakarta$/i.test(clean(cat));
  const systems=[];if(free)systems.push('Akuifer Bebas (<40 m.bmt)');
  const selected=[];
@@ -174,8 +179,8 @@ function depthEvaluation(raw,cat,upper,middle){
  // Debit zona tidak dibatasi oleh notifikasi akuifer bebas.
  const freeDebitLimit=free?10:null;
  const complete=!warnings.filter(Boolean).length&&(selected.length>0||(free&&jakarta&&ranges.every(r=>r.hi<=40)));
- const summary=['Rentang screen evaluator: '+ranges.map(r=>r.lo+'-'+r.hi).join('; ')+' m.bmt','Sistem yang disadap: '+systems.join('; '),...(free?['Notifikasi akuifer bebas: pipa saringan menyadap akuifer bebas; debit optimum maksimal 10 m3/hari.']:[]),...warnings.filter(Boolean).map(w=>'PERLU DIPERIKSA: '+w)].join('\n');
- return {complete,summary,zone,debit,freeDebitLimit,ranges,systems,warnings:warnings.filter(Boolean)};
+ const summary=[gali?'Tanpa pipa saringan (sumur gali): dihitung dari kedalaman sumur 0-'+gali+' m.bmt':'Rentang screen evaluator: '+ranges.map(r=>r.lo+'-'+r.hi).join('; ')+' m.bmt','Sistem yang disadap: '+systems.join('; '),...(free?['Notifikasi akuifer bebas: '+(gali?'sumur':'pipa saringan')+' menyadap akuifer bebas; debit optimum maksimal 10 m3/hari.']:[]),...warnings.filter(Boolean).map(w=>'PERLU DIPERIKSA: '+w)].join('\n');
+ return {complete,summary,zone,debit,freeDebitLimit,ranges,systems,warnings:warnings.filter(Boolean),tanpaScreen:!!gali};
 }
 
 function formatAquiferNote(cat,depth){
@@ -190,7 +195,7 @@ function formatAdministrativeDepth(depth){
  const pending=depth.complete?'':' (sementara; perlu diperiksa)';
  return 'Zona konservasi'+pending+': '+(depth.zone||'Belum dapat ditetapkan')+'\nDebit optimum'+pending+': '+(Number.isFinite(depth.debit)?depth.debit+' m3/hari':'Belum dapat ditetapkan');
 }
-async function evaluate(point,choose,screen){
+async function evaluate(point,choose,screen,kedalaman){
  if(!Array.isArray(point)||point.length!==2||!point.every(Number.isFinite)||Math.abs(point[0])>180||Math.abs(point[1])>90)throw Error('Koordinat sumur tidak valid.');
  const data=await getData();if(!data)throw Error('Impor Data_Wilayah_Akuifer_R2_09102026.json.gz terlebih dahulu.');if(!index)index=buildIndex(data);
  const admin=matches(data,point,'admin'),industry=matches(data,point,'industry'),free=matches(data,point,'free'),middle=matches(data,point,'jakarta_middle');
@@ -199,7 +204,7 @@ async function evaluate(point,choose,screen){
  const effectiveAdmin=(admin||[]).map(f=>confirmedJakarta&&clean(f.a.CAT)!=='Jakarta'?{...f,a:{...f.a,CAT:'Jakarta',CAT_ADMIN_REFERENSI:f.a.CAT}}:f);
  const candidates=[...new Map(effectiveAdmin.filter(f=>f.status==='inside').map(f=>[adminKey(f),f])).values()];let selected=candidates.length===1?candidates[0]:null;
  if(choose&&!selected){if(!candidates.length)throw Error(admin?.length?'Sumur tepat di batas administrasi/zona. Periksa wilayah sebelum mengirim.':'Koordinat tidak tercakup data administrasi/CAT.');const answer=await AIRA_MODAL.choose('Titik sumur berada di lebih dari satu wilayah. Pilih wilayah yang sesuai hasil pemeriksaan Anda.',candidates.map((f,i)=>({value:i,label:[f.a.WADMKD,f.a.WADMKC,f.a.WADMKK,'CAT '+f.a.CAT].join(' · ')})),{title:'Pilih wilayah sumur',source:'Data Wilayah',width:560});if(answer===null)throw Error('Pengiriman dibatalkan.');selected=candidates[answer];if(!selected)throw Error('Pilihan wilayah tidak valid.');}
- const reports=candidates.map(f=>{const upper=(admin||[]).filter(x=>adminKey(x)===adminKey(f));return {f,depth:depthEvaluation(screen,f.a.CAT,upper,middle)};});
+ const reports=candidates.map(f=>{const upper=(admin||[]).filter(x=>adminKey(x)===adminKey(f));return {f,depth:depthEvaluation(screen,f.a.CAT,upper,middle,kedalaman)};});
  const chosen=reports.find(r=>selected&&adminKey(r.f)===adminKey(selected));
  const industryText=summarize('Kawasan Industri',industry,a=>'Ya, masuk Kawasan Industri '+[...new Set(a.map(f=>f.a.NAMOBJ||f.name))].join('; '),'Tidak masuk Kawasan Industri');
  const freeText=summarize('Zona Bebas Air Tanah',free,()=> 'Ya, masuk zona bebas air tanah','Tidak masuk Kawasan Zona Bebas Air Tanah');
@@ -211,7 +216,7 @@ async function evaluate(point,choose,screen){
  const onBoundary=(admin||[]).some(f=>f.status==='boundary');
  return {point,fields,area,depth:chosen?.depth||null,options,onBoundary,summary:(lines.join('\n\n')||'Pengecekan administrasi:\n'+((admin||[]).length?'Titik di batas wilayah; periksa manual.':'Tidak tercakup data referensi'))+'\n\nPengecekan kawasan:\n'+industryText+'\n'+freeText,version:data.version};
 }
-document.addEventListener('INLINE_REGION_REQUEST',async e=>{let q;try{q=JSON.parse(e.detail);const result=await evaluate(q.point,q.choose===true,q.screen);document.dispatchEvent(new CustomEvent('INLINE_REGION_RESPONSE',{detail:JSON.stringify({nonce:q.nonce,result})}));}catch(err){if(q)document.dispatchEvent(new CustomEvent('INLINE_REGION_RESPONSE',{detail:JSON.stringify({nonce:q.nonce,error:err.message})}));}});
+document.addEventListener('INLINE_REGION_REQUEST',async e=>{let q;try{q=JSON.parse(e.detail);const result=await evaluate(q.point,q.choose===true,q.screen,q.kedalaman);document.dispatchEvent(new CustomEvent('INLINE_REGION_RESPONSE',{detail:JSON.stringify({nonce:q.nonce,result})}));}catch(err){if(q)document.dispatchEvent(new CustomEvent('INLINE_REGION_RESPONSE',{detail:JSON.stringify({nonce:q.nonce,error:err.message})}));}});
 // Pramuat data wilayah saat halaman senggang, agar Cek Lokasi Sumur dan Data Lengkap tidak menunggu pembacaan IndexedDB.
 setTimeout(()=>{const run=()=>getData().catch(()=>{});window.requestIdleCallback?requestIdleCallback(run,{timeout:5000}):run();},1500);
 const button=document.createElement('button');button.type='button';button.textContent='Impor Data Wilayah';button.style.cssText='position:fixed;right:25px;bottom:325px;z-index:99999;background:#276f63;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';document.body.append(button);

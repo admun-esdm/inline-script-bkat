@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.39
+// @version      1.40
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -204,7 +204,7 @@ function readWellSetuju(doc){
  const coord=clean(form.querySelector('[idElement="KOORDINAT_LOKASI"]')?.getAttribute('coord')||rowValue('Koordinat Sumur').replace(/contoh.*$/i,''));
  const m=coord.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/);
  let lat=m?m[1]:'',lng=m?m[2]:'';if(m&&Math.abs(Number(lat))>90){[lat,lng]=[lng,lat];}
- return {setuju:true,peruntukan:value('PERUNTUKAN_AIR_TANAH_EVALUATOR')||rowValue('Peruntukan Air Tanah'),screen:value('KEDUDUKAN_SARINGAN_EVALUATOR')||rowValue('Kedudukan Saringan'),lng,lat,
+ return {setuju:true,peruntukan:value('PERUNTUKAN_AIR_TANAH_EVALUATOR')||rowValue('Peruntukan Air Tanah'),screen:value('KEDUDUKAN_SARINGAN_EVALUATOR')||rowValue('Kedudukan Saringan'),kedalaman:value('KEDALAMAN_SUMUR_BOR_EVALUATOR')||value('__KEDALAMAN_SUMUR_BOR_EVALUATOR')||rowValue('Kedalaman Sumur Bor'),lng,lat,
   name:clean((value('NOMOR_URUT_SUMUR_BOR_EVALUATOR')||rowValue('Nomor Urut Sumur Bor/Gali')).replace(/-/g,' ')),company:rowValue('Nama Instansi/Kelompok Masyarakat')||rowValue('Nama Pemohon'),rencana:rowValue('Rencana Debit yang Dimohonkan')};
 }
 function readWellImbuhan(doc){
@@ -215,7 +215,7 @@ function readWellImbuhan(doc){
  const coord=clean(form.querySelector('[idElement="KOORDINAT_LOKASI_PENGGUNAAN_AIR_TANAH"]')?.getAttribute('coord')||rowValue('Koordinat Lokasi'));
  const m=coord.match(/^(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)$/);
  let lat=m?m[1]:'',lng=m?m[2]:'';if(m&&Math.abs(Number(lat))>90){[lat,lng]=[lng,lat];}
- return {imbuhan:true,peruntukan:clean(doc.getElementById('lbl_PERUNTUKAN_PENGGUNAAN_AIR_TANAH')?.textContent),screen:value('KEDUDUKAN_SARINGAN_EVALUATOR')||rowValue('Kedudukan Saringan'),lng,lat,name:clean((value('NOMOR_URUT_SUMUR_BOR_EVALUATOR')||rowValue('Nomor Urut Sumur')).replace(/-/g,' ')),company:rowValue('Nama Perusahaan/ Instansi')||rowValue('Nama Pemohon'),rencana:''};
+ return {imbuhan:true,peruntukan:clean(doc.getElementById('lbl_PERUNTUKAN_PENGGUNAAN_AIR_TANAH')?.textContent),screen:value('KEDUDUKAN_SARINGAN_EVALUATOR')||rowValue('Kedudukan Saringan'),kedalaman:value('KEDALAMAN_SUMUR_EVALUATOR')||value('__KEDALAMAN_SUMUR_EVALUATOR')||rowValue('Kedalaman Sumur'),lng,lat,name:clean((value('NOMOR_URUT_SUMUR_BOR_EVALUATOR')||rowValue('Nomor Urut Sumur')).replace(/-/g,' ')),company:rowValue('Nama Perusahaan/ Instansi')||rowValue('Nama Pemohon'),rencana:''};
 }
 function readWell(doc){
  const pairs=[['formColumnar_2055','formColumnar_2054'],['formColumnar_2053','formColumnar_2052'],['formColumnar_2057','formColumnar_2056']];
@@ -234,7 +234,7 @@ function readWell(doc){
    return clean(input?input.value:cell.textContent);
   }return '';
  };
- return {screen:value('RENTANG_KEDALAMAN_SCREEN'),lng:value('LONGITUDE_TITIK_LOKASI'),lat:value('LATITUDE_TITIK_LOKASI'),name:clean((value('NOMOR_URUT_SUMUR_BOR')||rowValue('Nomor Urut Sumur Bor / Gali')).replace(/-/g,' ')),company:value('NAMA_PERUSAHAAN')||rowValue('Nama Perusahaan'),rencana:rowValue('Debit Rencana yang Diajukan')};
+ return {screen:value('RENTANG_KEDALAMAN_SCREEN'),kedalaman:value('KEDALAMAN_SUMUR_BOR')||value('__KEDALAMAN_SUMUR_BOR')||rowValue('Kedalaman Sumur Bor / Gali')||rowValue('Kedalaman Sumur Bor'),lng:value('LONGITUDE_TITIK_LOKASI'),lat:value('LATITUDE_TITIK_LOKASI'),name:clean((value('NOMOR_URUT_SUMUR_BOR')||rowValue('Nomor Urut Sumur Bor / Gali')).replace(/-/g,' ')),company:value('NAMA_PERUSAHAAN')||rowValue('Nama Perusahaan'),rencana:rowValue('Debit Rencana yang Diajukan')};
 }
 function wellPoint(well){
  if(!well)throw Error('Buka Data Teknis Input Evaluator dahulu. Pastikan script aktif pada formgen lalu refresh INLINE.');
@@ -429,7 +429,7 @@ async function locations(){
   return rows;
 }
 
-function regionLookup(point,choose=false,screen=""){return new Promise((resolve,reject)=>{const nonce=crypto.randomUUID();let timer;const handler=e=>{let v;try{v=JSON.parse(e.detail);}catch{return;}if(v.nonce!==nonce)return;clearTimeout(timer);document.removeEventListener('INLINE_REGION_RESPONSE',handler);v.error?reject(Error(v.error)):resolve(v.result);};document.addEventListener('INLINE_REGION_RESPONSE',handler);timer=setTimeout(()=>{document.removeEventListener('INLINE_REGION_RESPONSE',handler);reject(Error('Pengecekan wilayah belum merespons. Pastikan script INLINE Data Wilayah Sumur aktif dan data wilayah sudah diimpor.'));},300000);document.dispatchEvent(new CustomEvent('INLINE_REGION_REQUEST',{detail:JSON.stringify({nonce,point,choose,screen})}));});}
+function regionLookup(point,choose=false,screen="",kedalaman=""){return new Promise((resolve,reject)=>{const nonce=crypto.randomUUID();let timer;const handler=e=>{let v;try{v=JSON.parse(e.detail);}catch{return;}if(v.nonce!==nonce)return;clearTimeout(timer);document.removeEventListener('INLINE_REGION_RESPONSE',handler);v.error?reject(Error(v.error)):resolve(v.result);};document.addEventListener('INLINE_REGION_RESPONSE',handler);timer=setTimeout(()=>{document.removeEventListener('INLINE_REGION_RESPONSE',handler);reject(Error('Pengecekan wilayah belum merespons. Pastikan script INLINE Data Wilayah Sumur aktif dan data wilayah sudah diimpor.'));},300000);document.dispatchEvent(new CustomEvent('INLINE_REGION_REQUEST',{detail:JSON.stringify({nonce,point,choose,screen,kedalaman})}));});}
 
 
 function scaleMoney(raw){
@@ -966,7 +966,7 @@ check.onclick=async()=>{
    well=results[0];
   }
   const point=wellPoint(well);
-  const [region,scale]=await Promise.all([regionLookup(point,false,well.screen),well.imbuhan?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Sumur Pantau/Imbuhan.'):well.setuju?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Air Tanah.'):scaleSummary(well.company)]);
+  const [region,scale]=await Promise.all([regionLookup(point,false,well.screen,well.kedalaman),well.imbuhan?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Sumur Pantau/Imbuhan.'):well.setuju?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Air Tanah.'):scaleSummary(well.company)]);
   const missingProject=rows.length>0&&rows.every(r=>noProjectData(r.raw));
   let results=[];try{results=rows.filter(r=>!noProjectData(r.raw)).map((r,i)=>{const ring=polygonPoints(r.raw);let status=pointInPolygon(point,ring),dist=null;if(status==='outside'){dist=jarakKeBatas(point,ring);if(dist<=TOLERANSI_PROYEK_M)status='near';}return {name:r.id&&r.id!=='-'?r.id:'Lokasi '+(i+1),status,dist};});}catch(e){projectError=e.message;}
   const overall=projectError?'Lokasi proyek belum dapat dicek: '+projectError:missingProject?'Tidak ada data lokasi usaha pada OSS':results.some(r=>r.status==='inside')?'Lokasi sumur berada di dalam data lokasi proyek usaha':results.some(r=>r.status==='boundary'||r.status==='near')?'Lokasi sumur berada di dalam data lokasi proyek usaha':'Lokasi sumur berada di luar data lokasi proyek usaha';

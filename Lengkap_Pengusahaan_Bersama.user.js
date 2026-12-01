@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.12
+// @version      3.13
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -900,7 +900,7 @@ async function writeDrive(province,folder,files,button,job){
  closeInlineDrivePopup(job);throw Error('Sesi upload berakhir. Periksa folder sebelum mencoba ulang.');
 }
 
-function regionLookup(point,choose=false,screen=""){return new Promise((resolve,reject)=>{const nonce=crypto.randomUUID();let timer;const handler=e=>{let v;try{v=JSON.parse(e.detail);}catch{return;}if(v.nonce!==nonce)return;clearTimeout(timer);document.removeEventListener('INLINE_REGION_RESPONSE',handler);v.error?reject(Error(v.error)):resolve(v.result);};document.addEventListener('INLINE_REGION_RESPONSE',handler);timer=setTimeout(()=>{document.removeEventListener('INLINE_REGION_RESPONSE',handler);reject(Error('Pengecekan wilayah belum merespons. Pastikan script INLINE Data Wilayah Sumur aktif dan data wilayah sudah diimpor.'));},300000);document.dispatchEvent(new CustomEvent('INLINE_REGION_REQUEST',{detail:JSON.stringify({nonce,point,choose,screen})}));});}
+function regionLookup(point,choose=false,screen="",kedalaman=""){return new Promise((resolve,reject)=>{const nonce=crypto.randomUUID();let timer;const handler=e=>{let v;try{v=JSON.parse(e.detail);}catch{return;}if(v.nonce!==nonce)return;clearTimeout(timer);document.removeEventListener('INLINE_REGION_RESPONSE',handler);v.error?reject(Error(v.error)):resolve(v.result);};document.addEventListener('INLINE_REGION_RESPONSE',handler);timer=setTimeout(()=>{document.removeEventListener('INLINE_REGION_RESPONSE',handler);reject(Error('Pengecekan wilayah belum merespons. Pastikan script INLINE Data Wilayah Sumur aktif dan data wilayah sudah diimpor.'));},300000);document.dispatchEvent(new CustomEvent('INLINE_REGION_REQUEST',{detail:JSON.stringify({nonce,point,choose,screen,kedalaman})}));});}
 
 // R20: tinjau/ubah Catatan Master data (otomatis: [Akuifer Bebas,] CAT, Zona, Debit optimum) sebelum dikirim.
 const NOTE_MANAGED=/^(?:Akuifer Bebas,\s*)?CAT\s+[^,\r\n]+,\s*(?:Akuifer Tertekan (?:Atas dan Akuifer Tertekan Tengah|Atas|Tengah),\s*)?Zona\s+[^,\r\n]+,\s*Debit optimum\s+\d+(?:[.,]\d+)?\s+m3\/hari(?:;\s*Rentang screen evaluator:.*)?$/i;
@@ -1077,7 +1077,7 @@ async function complete(clicked){
  let diameter=number(v.DIAMETER_PIPA_KONSTRUKSI,'Diameter pipa');
  const unit=norm(f.diameterUnit);if(!unit)throw Error('Satuan diameter belum terbaca.');if(unit==='mm')diameter/=25.4;else if(unit==='cm')diameter/=2.54;else if(unit&&!/inch|inci|in$/.test(unit))throw Error('Satuan diameter belum dikenali: '+f.diameterUnit);
  const data={id:detail('ID Izin (OSS)'),tracking:detail('Nomor Tracking'),jenis:permit(full),sumur:clean(v.NOMOR_URUT_SUMUR_BOR.replace(/-/g,' ')),lng,lat,nama:f.nama,lokasi:v.ALAMAT_LOKASI_SUMUR,kedalaman:number(v.KEDALAMAN_SUMUR_BOR,'Kedalaman sumur'),diameter,akuifer:aquifer(v.KEDALAMAN_AKUIFER),screen:v.RENTANG_KEDALAMAN_SCREEN,pompa:v.JENIS_POMPA+' dan '+number(v.KAPASITAS_POMPA,'Kapasitas pompa')+' '+f.satuan,posisi:number(v.POSISIS_KEDALAMAN_POMPA,'Kedudukan pompa'),rencana:number(f.rencana,'Debit rencana'),debit:number(v.JUMLAH_MAKSIMUM_PENGAMBILAN_AIR_TANAH,'Debit hasil evaluasi'),peruntukan:v.PERUNTUKAN_PENGGUNAAN_AIR_TANAH,klasifikasi:classification(v.PERUNTUKAN_PENGGUNAAN_AIR_TANAH),skala:v.SKALA_USAHA,telp:'',email:'',evaluasi:clicked,masa:number(v.MASA_BERLAKU,'Masa Berlaku'),terbangun:permit(full)==='Penataan'?dateISO(v.TGL_MULAI_PENGAMBILAN):''};
- const regionTask=regionLookup([lng,lat],true,data.screen);regionTask.catch(()=>{});
+ const regionTask=regionLookup([lng,lat],true,data.screen,data.kedalaman);regionTask.catch(()=>{});
  const [contact,region]=await Promise.all([profileTask,regionTask]);
  if(!contact.telp||!contact.email)throw Error('Telepon/email Profil Badan Usaha belum terbaca.');
  data.telp=contact.telp;data.email=contact.email;
@@ -1143,7 +1143,7 @@ async function completeImbuhan(clicked){
  const data={kind,tracking:detail('Nomor Tracking'),idProyek:(detail('ID Proyek (OSS)')||'').replace(/^-+$/,''),sumur:clean(v.sumur),nama:f.nama,lng:c.lng,lat:c.lat,
   kedalaman:number(v.kedalaman,'Kedalaman sumur'),diameter:Number(diameter.toFixed(3)),screen:v.screen,akuifer,evaluasi:clicked};
  if(!data.tracking||!data.nama)throw Error('Tracking atau nama Instansi/Perusahaan belum terbaca.');
- const region=await regionLookup([c.lng,c.lat],true,data.screen);
+ const region=await regionLookup([c.lng,c.lat],true,data.screen,data.kedalaman);
  data.wilayah=region.fields;
  const tab=kind==='imbuhan'?'Sumur Imbuhan':'Sumur Pantau';
  const pick=await chooseRowAndNote({mode:'imbuhan',tab});if(pick===null)return;
@@ -1172,7 +1172,7 @@ async function completeSetuju(clicked){
   pompa:v.pompa+' dan '+number(v.kapasitas,'Kapasitas pompa')+' '+(v.kapasitasUnit||'HP'),posisi:number(v.posisi,'Kedudukan pompa'),rencana:number(f.rencana,'Rencana debit pemohon'),
   debit:number(v.debit,'Jumlah maksimum debit'),peruntukan:v.peruntukan,klasifikasi:classification(v.peruntukan),skala:'',telp:'',email:'',evaluasi:clicked,masa,terbangun:''};
  if(!data.tracking||!data.nama)throw Error('Tracking atau nama Instansi/Kelompok Masyarakat belum terbaca.');
- const regionTask=regionLookup([c.lng,c.lat],true,data.screen);regionTask.catch(()=>{});
+ const regionTask=regionLookup([c.lng,c.lat],true,data.screen,data.kedalaman);regionTask.catch(()=>{});
  const [contact,region]=await Promise.all([profileTask.catch(()=>({})),regionTask]);
  data.telp=contact.telp||'';data.email=contact.email||'';
  data.wilayah=region.fields;
