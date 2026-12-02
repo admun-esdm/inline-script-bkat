@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.16
+// @version      3.17
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -1388,11 +1388,15 @@ async function returnRun(){
  const kind=setujuJenis(permit)?'OSS_SETUJU':/sumur\s+pantau|imbuhan/i.test(permit)?'OSS_IMBUHAN':'';
  let form=null;
  if(!company||kind){try{form=kind?await frame(kind):await frame();if(!company)company=form?.nama||'';}catch{}}
+ // Dewatering: nama pemohon ada di form Dewatering (formColumnar_1526), bukan di form data teknis biasa.
+ const dew=/dewatering/i.test(permit);
+ if(dew&&!company){company=detail('Nama Pemohon');
+  if(!company){try{const ifr=document.querySelector('iframe.fgenIframe,#fgenFormIframe');const src=ifr&&new URL(ifr.src,location.href);if(src&&src.hostname==='formgen-perizinan.esdm.go.id'){const doc=new DOMParser().parseFromString(await dewRequest(src.href),'text/html');company=dewLabeled(doc,'Nama Pemohon')||dewLabeled(doc,'Nama Perusahaan');}}catch{}}}
  const province=clean(detail('Lokasi').split(/\s+-\s+/)[0])||clean((permit.match(/(?:provinsi|wilayah)\s+(.+)$/i)||[])[1])||clean(form?.prov||'');
- if(!permit||!tracking||!company||!province)throw Error('Identitas Pengembalian belum lengkap. Pastikan Detil Permohonan dan nama perusahaan pada Data Permohonan sudah termuat.');
+ if(!permit||!tracking||!company||!province)throw Error('Identitas Pengembalian belum lengkap ('+[!permit&&'jenis izin',!tracking&&'nomor tracking',!company&&'nama pemohon/perusahaan',!province&&'provinsi'].filter(Boolean).join(', ')+'). Pastikan Detil Permohonan dan Data Permohonan sudah termuat'+(dew?' (buka bagian Data Permohonan Dewatering)':'')+'.');
  const note=returnLatestNote(await returnReadHistory(),identity.authors);
  // Tanpa ID Izin OSS (Persetujuan): kolom id diisi nomor tracking, sama seperti Master data.
- const idKirim=(id&&!/^-+$/.test(id))?id:(kind?tracking:id);
+ const idKirim=(id&&!/^-+$/.test(id))?id:((kind||dew)?tracking:id);
  // 27/11/2026: konfirmasi sebelum dicatat, seperti Kirim ke OSS Adit.
  const baris=[['Jenis izin',permit],['Tracking',tracking],['ID Izin OSS',idKirim&&idKirim!==tracking?idKirim:''],['Nama',company],['Provinsi',province],['Evaluator',note.author],['Waktu catatan',note.timestamp],['Catatan',note.text]];
  if(!await AIRA_MODAL.confirm(baris.filter(([,v])=>v&&String(v).trim()).map(([k,v])=>k+': '+String(v).replace(/\s*\n+\s*/g,' ').trim()).join('\n'),{title:'Catat pengembalian berkas?',ok:'Kirim',source:'Pengembalian',width:540}))return;
