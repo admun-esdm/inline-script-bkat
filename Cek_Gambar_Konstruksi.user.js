@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.2
+// @version      1.6.3
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -519,7 +519,16 @@ async function openPopup(btn,opts={}){
  const coordNow=()=>{const g=k=>clean(($(`[data-k="${k}"]`)||$(`[data-ck="${k}"]`))?.value||'');return {lat:g('lat'),lng:g('lng')};};
  const coordWarn=()=>{const w=$('[data-cw]');if(!w)return;const c=coordNow(),ok=v=>/^-?\d{1,3}\.\d+$/.test(v),bad=[c.lat&&!ok(c.lat)?'Latitude':'',c.lng&&!ok(c.lng)?'Longitude':''].filter(Boolean);
   const range=ok(c.lat)&&Math.abs(+c.lat)>90?' Latitude di luar ±90 (tertukar dengan Longitude?).':'';w.hidden=!bad.length&&!range;w.textContent=bad.length?'⚠ Penulisan '+bad.join(' dan ')+' tidak standar (harus decimal degree, misalnya -6.857947).'+range:'⚠'+range;};
- root.addEventListener('input',e=>{if(e.target.classList?.contains('cin'))coordWarn();});coordWarn();
+ // Koordinat diubah -> langsung diisikan ke Latitude/Longitude Data Teknis evaluator INLINE (tanpa menunggu tombol Isi).
+ let syncT=null;const syncNote=()=>{let n=$('[data-cs]');if(!n){n=document.createElement('div');n.dataset.cs='';n.style.cssText='font-size:12px;font-weight:700';$('.co .cb')?.before(n);}return n;};
+ const syncCoord=async()=>{const v={};for(const k of ['lat','lng']){const el=$(`[data-k="${k}"]`);if(el)v[k]=clean(el.value);}if(!Object.keys(v).length)return;
+  const n=syncNote(),ok=x=>/^-?\d{1,3}\.\d+$/.test(x||'');
+  if((v.lat&&!ok(v.lat))||(v.lng&&!ok(v.lng))||Math.abs(+v.lat)>90||Math.abs(+v.lng)>180){n.style.color='#B54708';n.textContent='Belum diisi ke INLINE: koordinat belum lengkap/valid.';return;}
+  n.style.color='#667085';n.textContent='Mengisi ke form INLINE…';
+  try{const r=await ask('apply',{values:v});n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui (simpan seperti biasa).';}
+  catch(err){n.style.color='#B42318';n.textContent='Gagal mengisi ke INLINE: '+err.message;}};
+ root.addEventListener('input',e=>{if(e.target.classList?.contains('cin')){coordWarn();if(e.target.dataset.k){clearTimeout(syncT);syncT=setTimeout(syncCoord,700);}}});coordWarn();
+ root.addEventListener('click',e=>{const u=e.target.closest('[data-use]');if(u&&(u.dataset.use==='lat'||u.dataset.use==='lng')){clearTimeout(syncT);syncT=setTimeout(syncCoord,100);}});
  root.addEventListener('click',async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a!=='ccopy'&&a!=='cmaps')return;const c=coordNow(),n=v=>(v.match(/-?\d+(?:\.\d+)?/)||[''])[0],la=n(c.lat),lo=n(c.lng);
   if(a==='cmaps'){if(la&&lo)window.open('https://www.google.com/maps?q='+encodeURIComponent(la+','+lo),'_blank','noopener');return;}
   const b=e.target.closest('button');try{await navigator.clipboard.writeText(la+', '+lo);b.textContent='Tersalin ✓';setTimeout(()=>b.textContent='Salin koordinat',1500);}catch{}});
