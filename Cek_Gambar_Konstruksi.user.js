@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.4
+// @version      1.6.5
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -475,6 +475,7 @@ async function openPopup(btn,opts={}){
    :`<label class="f"><span class="l">${label}</span><span class="in"><input data-ck="${k}" class="cin" inputmode="decimal" value="${esc(pem||'')}"></span><em class="pm">${pem?'Pemohon: '+esc(pem):''}</em></label>`;
   form+=`<div class="co"><div class="coh">📍 Koordinat sumur <span>cocokkan dengan gambar konstruksi &amp; foto geotagging; ubah bila perlu</span></div>
   <div class="row c2">${box('lat','Latitude',c.lat,F.lat)}${box('lng','Longitude',c.lng,F.lng)}</div>
+  ${fl||fg?`<div data-fi style="font-size:12.5px;color:#0b4f66"></div>`:''}
   <div class="cw" data-cw hidden></div>
   <div class="cb"><button type="button" class="cbtn" data-a="ccopy">Salin koordinat</button><button type="button" class="cbtn" data-a="cmaps">Buka di Google Maps ↗</button></div>
   ${fl||fg?'':'<div class="na" style="padding:6px 10px">Hanya untuk dicek; koordinat pada form ini diisi melalui peta INLINE.</div>'}</div>`;
@@ -527,11 +528,16 @@ async function openPopup(btn,opts={}){
   const n=syncNote(),ok=x=>/^-?\d{1,3}\.\d+$/.test(x||'');
   if((v.lat&&!ok(v.lat))||(v.lng&&!ok(v.lng))||Math.abs(+v.lat)>90||Math.abs(+v.lng)>180){n.style.color='#B54708';n.textContent='Belum diisi ke INLINE: koordinat belum lengkap/valid.';return;}
   n.style.color='#667085';n.textContent='Mengisi ke form INLINE…';
-  try{const r=await ask('apply',{values:v});n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui.';
+  try{const r=await ask('apply',{values:v});if(!r.failed?.length){for(const k in v)formNow[k]=v[k];showFormNow();}n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui.';
    if(!r.failed?.length&&(r.filled||[]).length){let w=$('[data-sv]');if(!w){w=document.createElement('div');w.dataset.sv='';w.className='cw';w.innerHTML='💾 <b>Belum tersimpan di INLINE.</b> Setelah menutup pop up ini, klik <b>Simpan</b> pada form Data Teknis evaluator.';n.after(w);}
     const fb=$('.ft .btn.p[data-a="close"]');if(fb)fb.textContent='Selesai — lalu Simpan form INLINE';}}
   catch(err){n.style.color='#B42318';n.textContent='Gagal mengisi ke INLINE: '+err.message;}};
+ // Tampilkan isi Latitude/Longitude di form evaluator INLINE saat ini, agar jelas apa yang akan tersimpan.
+ const formNow={lat:F.lat&&!F.lat.missing?clean(F.lat.current||''):null,lng:F.lng&&!F.lng.missing?clean(F.lng.current||''):null};
+ const showFormNow=()=>{const el=$('[data-fi]');if(!el)return;const t=k=>formNow[k]===null?'':(formNow[k]||'(kosong)');el.innerHTML='Isi form evaluator INLINE saat ini: <b>'+esc(t('lat'))+', '+esc(t('lng'))+'</b>';};showFormNow();
  root.addEventListener('input',e=>{if(e.target.classList?.contains('cin')){coordWarn();if(e.target.dataset.k){clearTimeout(syncT);syncT=setTimeout(syncCoord,700);}}});coordWarn();
+ // Nilai dari draf yang belum masuk ke form INLINE: langsung diisikan saat pop up dibuka.
+ if(['lat','lng'].some(k=>draft[k]!=null&&formNow[k]!==null&&clean(draft[k])!==formNow[k]))setTimeout(syncCoord,300);
  root.addEventListener('click',e=>{const u=e.target.closest('[data-use]');if(u&&(u.dataset.use==='lat'||u.dataset.use==='lng')){clearTimeout(syncT);syncT=setTimeout(syncCoord,100);}});
  root.addEventListener('click',async e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a!=='ccopy'&&a!=='cmaps')return;const c=coordNow(),n=v=>(v.match(/-?\d+(?:\.\d+)?/)||[''])[0],la=n(c.lat),lo=n(c.lng);
   if(a==='cmaps'){if(la&&lo)window.open('https://www.google.com/maps?q='+encodeURIComponent(la+','+lo),'_blank','noopener');return;}
