@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.13
+// @version      3.14
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -1217,8 +1217,17 @@ async function dewRun(){
  const tableUrl=new URL(path,source.href);if(tableUrl.origin!==source.origin)throw Error('Sumber tabel tidak sesuai.');
  const rows=await dewLoadWells(tableUrl);
  data.wells=rows.map(w=>({sumur:dewTextHTML(w['Sumur Bor/Gali Dewatering']),lng:dewCoordinate(w['Longitude (X)'],'Longitude'),lat:dewCoordinate(w['Latitude (Y)'],'Latitude'),kedalaman:dewNum(w['Kedalaman Sumur Bor/Gali Dewatering (m)'],'Kedalaman sumur'),pompaDepth:dewNum(w['Kedalaman Pompa (m)'],'Kedalaman pompa'),debit:dewNum(w['Debit Pengambilan Air Tanah (m3/hari)'],'Debit')}));
+ // Pemohon kadang menulis kedalaman bertanda minus (mis. -6 = 6 m di bawah muka tanah) atau menukar kolom X/Y.
+ const dewNotes=[];
+ for(const w of data.wells){
+  const neg=['kedalaman','pompaDepth'].filter(k=>w[k]<0);if(neg.length){neg.forEach(k=>w[k]=Math.abs(w[k]));dewNotes.push(w.sumur+': kedalaman bertanda minus dibaca sebagai angka positif ('+neg.map(k=>(k==='kedalaman'?'sumur ':'pompa ')+w[k]+' m').join(', ')+')');}
+  const x=Number(w.lng.replace(',','.')),y=Number(w.lat.replace(',','.'));
+  if(Math.abs(y)>90&&Math.abs(x)<=90){[w.lng,w.lat]=[w.lat,w.lng];dewNotes.push(w.sumur+': Longitude dan Latitude tertukar, ditukar otomatis (X '+w.lng+', Y '+w.lat+')');}
+  const bad=[];if(Math.abs(Number(w.lng.replace(',','.')))>180)bad.push('Longitude '+w.lng);if(Math.abs(Number(w.lat.replace(',','.')))>90)bad.push('Latitude '+w.lat);if(w.debit<0)bad.push('Debit '+w.debit);
+  if(bad.length)throw Error('Data sumur '+w.sumur+' tidak valid: '+bad.join(', ')+'. Periksa tabel sumur Dewatering.');
+ }
  const selected=await dewChooseTargetRow();if(selected===null)return;data.targetRow=selected.row;data.metode=selected.metode;data.pompa=selected.pompa;data.keterangan=selected.keterangan;
- if(!await AIRA_MODAL.ask('Kirim Dewatering ke baris '+data.targetRow+'–'+(data.targetRow+rows.length-1)+'?\n'+data.nama+' | Tracking: '+tracking+'\n'+rows.length+' sumur | Masa berlaku evaluator: '+data.masa+' bulan\nMetode: '+data.metode+'\nPompa: '+data.pompa+'\nData teknis dan masa berlaku diambil dari form yang sudah tersimpan.\n'+(!data.metode||!data.pompa?'Metode/pompa yang tidak tersedia di form tetap diisi manual.':'')))return;
+ if(!await AIRA_MODAL.ask('Kirim Dewatering ke baris '+data.targetRow+'–'+(data.targetRow+rows.length-1)+'?\n'+data.nama+' | Tracking: '+tracking+'\n'+rows.length+' sumur | Masa berlaku evaluator: '+data.masa+' bulan\nMetode: '+data.metode+'\nPompa: '+data.pompa+'\nData teknis dan masa berlaku diambil dari form yang sudah tersimpan.\n'+(dewNotes.length?'Disesuaikan otomatis:\n- '+dewNotes.join('\n- ')+'\n':'')+(!data.metode||!data.pompa?'Metode/pompa yang tidak tersedia di form tetap diisi manual.':'')))return;
  if(!WEB_APP_URL.startsWith('https://script.google.com/macros/s/')||TOKEN==='ISI_TOKEN_DI_SINI')throw Error('URL/token belum diatur. Klik ikon Tampermonkey → Pengaturan INLINE.');
  const result=await dewRequest(WEB_APP_URL,'POST',{token:TOKEN,action:'dewatering',data});let saved;try{saved=JSON.parse(result);}catch{throw Error('Respons Google belum terkonfirmasi. Cek Sheets Dewatering sebelum mengirim ulang.');}if(!saved.ok)throw Error(saved.message||'Pengiriman ditolak.');await AIRA_MODAL.done(saved.message,{source:'Data Lengkap Dewatering'});
 }
