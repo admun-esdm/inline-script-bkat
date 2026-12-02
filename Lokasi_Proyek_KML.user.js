@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.41
+// @version      1.42
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -970,6 +970,8 @@ check.onclick=async()=>{
    well=results[0];
   }
   const point=wellPoint(well);
+  // Mulai cari sumur perusahaan sejak awal (paralel dengan cek wilayah), hasilnya dipakai bagian Jarak antarsumur.
+  if(!well.imbuhan){let pc='';try{pc=readScaleData().company;}catch{}pc=pc||well.company||'';if(clean(pc))cariSumurPerusahaan(pc);}
   const [region,scale]=await Promise.all([regionLookup(point,false,well.screen,well.kedalaman),well.imbuhan?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Sumur Pantau/Imbuhan.'):well.setuju?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Air Tanah.'):scaleSummary(well.company)]);
   const missingProject=rows.length>0&&rows.every(r=>noProjectData(r.raw));
   let results=[];try{results=rows.filter(r=>!noProjectData(r.raw)).map((r,i)=>{const ring=polygonPoints(r.raw);let status=pointInPolygon(point,ring),dist=null;if(status==='outside'){dist=jarakKeBatas(point,ring);if(dist<=TOLERANSI_PROYEK_M)status='near';}return {name:r.id&&r.id!=='-'?r.id:'Lokasi '+(i+1),status,dist};});}catch(e){projectError=e.message;}
