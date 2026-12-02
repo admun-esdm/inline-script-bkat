@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.18
+// @version      3.19
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -978,7 +978,26 @@ function chooseMasterNote(auto,last){
 // R20: satu pop up untuk Nomor baris + Catatan.
 // mode 'master' (Pengusahaan/Persetujuan): setelah nomor baris diisi, catatan terakhir di baris itu dibaca otomatis.
 // mode 'imbuhan' (Sumur Pantau/Imbuhan): pilihan catatan Sesuai / Ada catatan.
-function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',jarak=null}={}){
+// Keterangan hasil evaluasi: dasar & alasan teknis penetapan debit (template resmi), ditulis ke kolom "Keterangan" Master data.
+const KETERANGAN_DEBIT=[
+ {grup:'Izin baru dan perpanjangan · Permen ESDM 7/2026',id:'p7',items:[
+  ['teknis','Berdasarkan Permen ESDM Nomor 7 Tahun 2026, debit yang diberikan merupakan hasil evaluasi teknis data hidrogeologi'],
+  ['dangkal','Berdasarkan Permen ESDM Nomor 7 Tahun 2026, pada pengambilan air tanah di kedalaman kurang dari 40 m, debit yang dapat diizinkan adalah 10 m³/hari'],
+  ['kritis','Berdasarkan Permen ESDM Nomor 7 Tahun 2026, pada Zona Kritis debit maksimal yang dapat diizinkan adalah 10 m³/hari'],
+  ['rusak','Berdasarkan Permen ESDM Nomor 7 Tahun 2026, untuk permohonan perpanjangan pada Zona Rusak maksimal debit yang dapat diizinkan adalah 10 m³/hari'],
+  ['imbuhan','Berdasarkan Permen ESDM Nomor 7 Tahun 2026 pada zona perlindungan Air Tanah di Daerah Imbuhan Air Tanah, pengambilan Air Tanah dibatasi dengan debit paling banyak 25 m³/hari dan menerapkan Zero Delta Q Policy']]},
+ {grup:'Penataan sebelum Maret 2026 berakhir · Permen ESDM 14/2024',id:'p14',items:[
+  ['teknis','Berdasarkan Permen ESDM No. 14 Tahun 2024, debit yang diberikan merupakan hasil evaluasi teknis data hidrogeologi'],
+  ['dangkal','Berdasarkan Permen ESDM No. 14 Tahun 2024, pada pengambilan air tanah di kedalaman kurang dari 40 m, debit yang dapat diizinkan adalah 10 m³/hari'],
+  ['kritis','Berdasarkan Permen ESDM No. 14 Tahun 2024, pada Zona Kritis debit maksimal yang dapat diizinkan adalah 10 m³/hari'],
+  ['imbuhan','Berdasarkan Permen ESDM No. 14 Tahun 2024, pada zona perlindungan Air Tanah di Daerah Imbuhan Air Tanah, pengambilan Air Tanah dibatasi dengan debit paling banyak 25 m³/hari dan menerapkan Zero Delta Q Policy']]}];
+// Saran awal dari jenis permohonan dan catatan otomatis (akuifer bebas, zona).
+function saranKeterangan(jenis,catatan){
+ const g=/penataan/i.test(jenis||'')?KETERANGAN_DEBIT[1]:KETERANGAN_DEBIT[0],c=String(catatan||'');
+ const k=/Imbuhan/i.test(c)?'imbuhan':/Zona\s+Rusak/i.test(c)&&/perpanjangan/i.test(jenis||'')&&g.id==='p7'?'rusak':/Zona\s+Kritis/i.test(c)?'kritis':/Akuifer\s+Bebas/i.test(c)?'dangkal':'teknis';
+ return (g.items.find(x=>x[0]===k)||g.items[0])[1];
+}
+function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',jarak=null,ket=null}={}){
  return new Promise(resolve=>{
   const d=airaDialog();
   d.style.cssText='width:min(680px,calc(100vw - 40px));max-height:90vh;overflow:auto;box-sizing:border-box;border:0;border-radius:12px;padding:24px;background:#fff;color:#24344a;font:14px/1.5 Arial,sans-serif;box-shadow:0 16px 60px #0005';
@@ -995,6 +1014,10 @@ function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',j
   <div data-a="autobox" hidden style="${box}border:1px dashed #d0d5dd;font-size:12.5px;color:#475467"><b>Catatan otomatis terbaru:</b> <span data-a="auto"></span></div>`}
   <textarea rows="4" ${mode==='imbuhan'?'disabled placeholder="Tulis catatan…"':''} style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #9caabc;border-radius:6px;font:14px/1.5 Arial,sans-serif;resize:vertical"></textarea>
   ${mode!=='imbuhan'&&jarak?`<div data-a="jarakbox" style="margin-top:8px;padding:9px 12px;border:1px dashed #d0d5dd;border-radius:10px;background:#fcfcfd;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;font-size:12.5px;color:#475467"><b style="color:#344054">Jarak antarsumur:</b> <span data-a="jarak">memuat sumur lain milik perusahaan…</span></div><button type="button" data-a="addjarak" hidden style="flex:none">+ Tambahkan ke catatan</button></div>`:''}
+  ${mode!=='imbuhan'&&ket?`<div style="border-top:1px solid #eee7a0;margin:14px 0 10px"></div><label for="aira-ket" style="display:block;font-weight:bold;margin-bottom:4px">Keterangan <span style="font-weight:normal;color:#667085;font-size:12.5px">(dasar &amp; alasan teknis penetapan debit → kolom Keterangan Master data)</span></label>
+  <select id="aira-ket" style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #9caabc;border-radius:6px;font:13.5px/1.4 Arial,sans-serif;background:#fff"><option value="">— Pilih keterangan —</option>${(/penataan/i.test(ket.jenis||'')?[KETERANGAN_DEBIT[1],KETERANGAN_DEBIT[0]]:KETERANGAN_DEBIT).map(g=>`<optgroup label="${g.grup}">${g.items.map(x=>`<option>${x[1]}</option>`).join('')}</optgroup>`).join('')}<option value="__lain">Lainnya (tulis sendiri)…</option></select>
+  <textarea id="aira-ket-lain" rows="2" hidden placeholder="Tulis keterangan dasar dan alasan teknis penetapan debit…" style="width:100%;box-sizing:border-box;margin-top:6px;padding:9px;border:1px solid #9caabc;border-radius:6px;font:13.5px/1.5 Arial,sans-serif;resize:vertical"></textarea>
+  <div data-a="ketfull" style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#fffbd1;border:1px solid #eee7a0;font-size:13px;line-height:1.45;color:#1d2939"></div><div data-a="ketinfo" style="margin-top:4px;font-size:12px;color:#667085"></div>`:''}
   <div data-a="state" style="margin-top:6px;font-size:12.5px;font-weight:bold;min-height:1em"></div>
   <div role="alert" hidden style="color:#b42318;margin-top:6px"></div>
   <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px;flex-wrap:wrap"><span style="display:flex;gap:8px;flex-wrap:wrap">${mode==='imbuhan'?'':'<button type="button" data-a="sync" hidden title="Ganti baris CAT, zona, dan debit optimum lama dengan hasil cek terbaru; catatan lain tetap">Perbarui</button><button type="button" data-a="reset">Kembalikan otomatis</button>'}</span>
@@ -1017,6 +1040,12 @@ function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',j
    if(jarak){const sp=q('[data-a=jarak]'),ab=q('[data-a=addjarak]');
     Promise.resolve(jarak).then(r=>{if(!sp.isConnected)return;if(!r||r.error){sp.textContent='belum dapat dicek'+(r?.error?' ('+r.error+')':'')+'.';return;}sp.textContent=r.text;ab.hidden=false;
      ab.onclick=()=>{const cur=ta.value.replace(/\s+$/,'');if(!cur.includes(r.text))ta.value=(cur?cur+'\n':'')+r.text;edited=true;show();ab.textContent='Ditambahkan ✓';ab.disabled=true;ta.focus();};});}
+   // Keterangan: saran awal dari jenis permohonan dan catatan otomatis; bila baris sudah berisi Keterangan, itu yang dipakai.
+   var ketSel=q('#aira-ket'),ketLain=q('#aira-ket-lain'),ketInfo=q('[data-a=ketinfo]');
+   var ketFull=q('[data-a=ketfull]'),showKet=()=>{if(!ketFull)return;const t=ketSel.value==='__lain'?'':ketSel.value;ketFull.hidden=!t;ketFull.textContent=t;};
+   var setKet=(v,info)=>{if(!ketSel)return;v=String(v||'').trim();const o=[...ketSel.options].find(x=>x.value!=='__lain'&&x.value&&x.text===v);if(o){ketSel.value=o.value;ketLain.hidden=true;}else if(v){ketSel.value='__lain';ketLain.hidden=false;ketLain.value=v;}if(info!=null)ketInfo.textContent=info;showKet();};
+   if(ketSel){setKet(saranKeterangan(ket.jenis,auto),'Disarankan otomatis dari jenis permohonan dan hasil cek wilayah; periksa dan ubah bila perlu.');
+    ketSel.onchange=()=>{ketLain.hidden=ketSel.value!=='__lain';if(!ketLain.hidden)ketLain.focus();ketInfo.textContent='';showKet();};}
    q('[data-a=reset]').onclick=()=>{ta.value=prev||auto||'';edited=false;show();ta.focus();};
    q('[data-a=sync]').onclick=()=>{const lines=ta.value.split(/\r?\n/);let hit=false;const out=lines.map(l=>{if(!hit&&NOTE_MANAGED.test(l.trim())){hit=true;return auto;}return l;});ta.value=hit?out.join('\n'):(auto+(ta.value.trim()?'\n'+ta.value:''));edited=true;show();ta.focus();};
    // Baca catatan terakhir setiap kali nomor baris berubah (jeda singkat setelah berhenti mengetik).
@@ -1038,6 +1067,7 @@ function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',j
     known=true;prev=noteNorm(cur.catatan)||null;
     rowstate.style.color='#067647';rowstate.textContent=cur.tracking?'✓ Baris permohonan ini (revisi)':(cur.evaluator?'✓ Baris kosong · '+cur.evaluator:'✓ Baris kosong');
     q('[data-a=prevbox]').hidden=!prev;q('[data-a=autobox]').hidden=!prev;q('[data-a=sync]').hidden=!prev;
+    if(ketSel&&String(cur.keterangan||'').trim())setKet(cur.keterangan,'Keterangan yang sudah ada di baris ini.');
     if(prev){q('[data-a=prev]').textContent=prev;q('[data-a=auto]').textContent=auto||'-';q('[data-a=reset]').textContent='Kembalikan catatan terakhir';if(!edited)ta.value=prev;}
     else{q('[data-a=reset]').textContent='Kembalikan otomatis';if(!edited)ta.value=auto||'';}
     show();
@@ -1068,7 +1098,8 @@ function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',j
    const text=noteNorm(ta.value);
    if(!text){fail('Catatan tidak boleh kosong.');ta.focus();return;}
    if(text.length>5000){fail('Catatan maksimal 5.000 karakter.');return;}
-   finish({row:Number(v),note:{text,utuh:known,changed:prev?text!==prev:true,hadPrev:!!prev}});
+   let keterangan='';if(ketSel){keterangan=ketSel.value==='__lain'?ketLain.value.trim():ketSel.value.trim();if(!keterangan){fail('Pilih Keterangan (dasar dan alasan teknis penetapan debit).');ketSel.focus();return;}if(keterangan.length>2000){fail('Keterangan maksimal 2.000 karakter.');return;}}
+   finish({row:Number(v),keterangan,note:{text,utuh:known,changed:prev?text!==prev:true,hadPrev:!!prev}});
   };
   lockDialogStyle(d);document.body.append(d);d.showModal();row.focus();
  });
@@ -1109,10 +1140,10 @@ async function complete(clicked){
  if(!contact.telp||!contact.email)throw Error('Telepon/email Profil Badan Usaha belum terbaca.');
  data.telp=contact.telp;data.email=contact.email;
  data.wilayah=region.fields;
- {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan})});if(pick===null)return;
-  data.targetRow=pick.row;const note=pick.note;
+ {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan}),ket:{jenis:data.jenis}});if(pick===null)return;
+  data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
- if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan))return;
+ if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan:'')))return;
  await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Pengusahaan'});
 }
 function button(text,bottom,fn){
@@ -1206,10 +1237,10 @@ async function completeSetuju(clicked){
  // Tidak ada kolom alamat lokasi sumur pada form persetujuan: lokasi = administrasi hasil cek wilayah.
  const w=data.wilayah,kab=/^(Kabupaten|Kota)\b/i.test(w.kabupaten)?w.kabupaten:(/kota/i.test(f.kab)?'Kota ':'Kabupaten ')+w.kabupaten;
  data.lokasi=(/^kota\b/i.test(kab)?'Kelurahan ':'Desa ')+w.desa+', Kecamatan '+w.kecamatan+', '+kab+', Provinsi '+w.provinsi;
- {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan})});if(pick===null)return;
-  data.targetRow=pick.row;const note=pick.note;
+ {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan}),ket:{jenis:data.jenis}});if(pick===null)return;
+  data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
- if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;
+ if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan:'')+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;
  await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Persetujuan'});
 }
 button('Data Lengkap Persetujuan',475,(_,date)=>completeSetuju(date));
