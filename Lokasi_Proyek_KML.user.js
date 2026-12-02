@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.46
+// @version      1.47
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -642,8 +642,13 @@ function cariSumurPerusahaanBaru(nama){
 }
 async function jarakSection(point,nama,region,well){
  const jarakTeksAwal=d=>d==null?'—':d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m';
- // Nomor sumur sama = sumur yang diperpanjang (data izin sebelumnya); hanya berlaku untuk Izin Perpanjangan.
- const nomorSumur=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},nomorIni=adviceType().type==='Perpanjangan'?nomorSumur(well?.name):null;
+ // Nomor sumur sama = sumur yang sama (data izin/evaluasi sebelumnya); berlaku untuk semua jenis Pengusahaan dan Persetujuan.
+ const nomorSumur=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},nomorIni=nomorSumur(well?.name);
+ // Nomor sama dianggap sumur yang sama hanya bila lokasinya sama: kecamatan lalu desa/kelurahan (berurutan).
+ // Bila berbeda, berarti perusahaan yang sama punya sumur di lokasi lain (tidak apa-apa).
+ const admKey=v=>String(v||'').toLowerCase().replace(/^\s*(desa\s*\/\s*kelurahan|desa|kelurahan|kel\.?|kecamatan|kec\.?)\s+/,'').replace(/[^a-z0-9]/g,'');
+ const areaNow=region?.area||region?.options?.[0]?.area||{};
+ const lokasiSama=w=>{const k1=admKey(areaNow.kecamatan),k2=admKey(w.kecamatan);if(k1&&k2&&k1!==k2)return false;const d1=admKey(areaNow.desa),d2=admKey(w.desa);if(d1&&d2&&d1!==d2)return false;return true;};
  const area=region?.area||region?.options?.[0]?.area,zone=String(region?.depth?.zone||region?.options?.[0]?.depth?.zone||'').replace(/^zona\s+/i,'');
  let aturan=jarakAturan(area?.cat,zone);
  // CAT selain Jakarta dan Serang-Tangerang: tidak ada jarak minimal; tampilkan kepemilikan dan jarak sumur produksi perusahaan yang sama.
@@ -659,7 +664,8 @@ async function jarakSection(point,nama,region,well){
  for(const w of r.rows||[]){
   if(tracking&&clean(w.tracking)===tracking)continue; // baris permohonan ini sendiri
   const p=[angkaKoord(w.lng),angkaKoord(w.lat)];const ok=Number.isFinite(p[0])&&Number.isFinite(p[1])&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90;
-  list.push({...w,d:ok?jarakMeter(point.map(Number),p):null,samaNo:nomorIni!=null&&nomorSumur(w.sumur)===nomorIni});
+  const nomorCocok=nomorIni!=null&&nomorSumur(w.sumur)===nomorIni;
+  list.push({...w,d:ok?jarakMeter(point.map(Number),p):null,samaNo:nomorCocok&&lokasiSama(w),lainLokasi:nomorCocok&&!lokasiSama(w)});
  }
  list.sort((a,b)=>(a.d??1e12)-(b.d??1e12));
  const tunggal='Tidak ada kepemilikan sumur lebih dari satu untuk '+clean(nama);
@@ -673,7 +679,8 @@ async function jarakSection(point,nama,region,well){
  // Alasan: jarak minimal berlaku terhadap SETIAP sumur lain; cukup satu sumur yang terlalu dekat untuk diberi peringatan.
  const nm=w=>clean(w.sumur)||'Baris '+w.row;
  const samaNo=list.filter(w=>w.samaNo),samaKoord=list.filter(w=>!w.samaNo&&w.d!=null&&w.d<5);
- if(samaNo.length)sec.lines.push(samaNo.map(nm).join(', ')+' adalah sumur yang dimohonkan (data izin sebelumnya), tidak dihitung dalam aturan jarak.');
+ if(samaNo.length)sec.lines.push(samaNo.map(nm).join(', ')+' adalah sumur yang sama dengan sumur yang dimohonkan (data izin/evaluasi sebelumnya), tidak dihitung dalam aturan jarak.');
+ {const beda=list.filter(w=>w.lainLokasi);if(beda.length)sec.lines.push(beda.map(w=>nm(w)+' ('+[clean(w.desa),clean(w.kecamatan)&&(/^kec/i.test(clean(w.kecamatan))?clean(w.kecamatan):'Kec. '+clean(w.kecamatan))].filter(Boolean).join(', ')+')').join(', ')+' bernomor sama tetapi berada di lokasi lain, jadi dihitung sebagai sumur lain milik perusahaan.');}
  if(samaKoord.length)sec.lines.push('Koordinat '+samaKoord.map(nm).join(', ')+' sama dengan sumur ini: periksa apakah sumur yang sama atau koordinat yang keliru.');
  sec.lines.push(!lain.length?'Data sumur ini di Form Data Teknis Evaluator:':list.length+' sumur lain milik '+clean(nama)+' di Form Data Teknis Evaluator'+(r.more?' (300 pertama)':'')+(list.length>8?', urut dari yang terdekat':'')+':');
  const jarakTeks=(d,w)=>(d==null?'koordinat tidak terbaca':d<5?'sama (0 m)':d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m')+(w&&w.samaNo?' (sumur sama)':'');

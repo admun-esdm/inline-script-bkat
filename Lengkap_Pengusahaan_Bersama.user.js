@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.17
+// @version      3.18
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -364,7 +364,7 @@ const MONITOR=/^\/inline\/internal\/Monitoring-izin\//i.test(location.pathname);
  });
 })();
 // Jarak antarsumur untuk catatan Master data: sumur lain milik perusahaan yang sama (Form Data Teknis Evaluator).
-function jarakSumurTeks({nama,lng,lat,tracking,sumur,perpanjangan}){
+function jarakSumurTeks({nama,lng,lat,tracking,sumur,perpanjangan,desa,kecamatan}){
  return new Promise(resolve=>{
   if(!clean(nama)||!Number.isFinite(+lng)||!Number.isFinite(+lat))return resolve({error:'Nama/koordinat belum terbaca.'});
   if(!String(WEB_APP_URL||'').startsWith('https://script.google.com/macros/s/')||!TOKEN||TOKEN==='ISI_TOKEN_DI_SINI')return resolve({error:'Token belum diisi.'});
@@ -373,9 +373,10 @@ function jarakSumurTeks({nama,lng,lat,tracking,sumur,perpanjangan}){
     if(!j||j.ok===false)return resolve({error:j&&/Paket ini hanya menerima/.test(j.message||'')?'Apps Script Penerima belum diperbarui.':(j?.message||'Jawaban server tidak terbaca.')});
     const R=6371008.8,rad=x=>x*Math.PI/180,num=v=>Number(String(v??'').trim().replace(',','.'));
     const dist=(a,b)=>{const dLat=rad(b[1]-a[1]),dLng=rad(b[0]-a[0]);const h=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
-    const no=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},ini=perpanjangan?no(sumur):null;
+    const no=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},ini=no(sumur); // sumur yang sama (nomor sama) tidak dihitung, untuk semua jenis izin
     const list=[];
-    for(const w of j.rows||[]){if(tracking&&clean(w.tracking)===clean(tracking))continue;if(ini!=null&&no(w.sumur)===ini)continue;
+    for(const w of j.rows||[]){if(tracking&&clean(w.tracking)===clean(tracking))continue;const ak=v=>String(v||'').toLowerCase().replace(/^\s*(desa\s*\/\s*kelurahan|desa|kelurahan|kel\.?|kecamatan|kec\.?)\s+/,'').replace(/[^a-z0-9]/g,'');const beda=(a,b)=>ak(a)&&ak(b)&&ak(a)!==ak(b);
+     if(ini!=null&&no(w.sumur)===ini&&!beda(kecamatan,w.kecamatan)&&!beda(desa,w.desa))continue; // nomor sama + lokasi sama = sumur yang sama
      const p=[num(w.lng),num(w.lat)];if(!p.every(Number.isFinite)||Math.abs(p[0])>180||Math.abs(p[1])>90)continue;
      const d=dist([+lng,+lat],p);if(d<5)continue;list.push({n:clean(w.sumur)||'Baris '+w.row,d});}
     list.sort((a,b)=>a.d-b.d);
@@ -1108,7 +1109,7 @@ async function complete(clicked){
  if(!contact.telp||!contact.email)throw Error('Telepon/email Profil Badan Usaha belum terbaca.');
  data.telp=contact.telp;data.email=contact.email;
  data.wilayah=region.fields;
- {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||'')})});if(pick===null)return;
+ {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan})});if(pick===null)return;
   data.targetRow=pick.row;const note=pick.note;
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
  if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan))return;
@@ -1205,7 +1206,7 @@ async function completeSetuju(clicked){
  // Tidak ada kolom alamat lokasi sumur pada form persetujuan: lokasi = administrasi hasil cek wilayah.
  const w=data.wilayah,kab=/^(Kabupaten|Kota)\b/i.test(w.kabupaten)?w.kabupaten:(/kota/i.test(f.kab)?'Kota ':'Kabupaten ')+w.kabupaten;
  data.lokasi=(/^kota\b/i.test(kab)?'Kelurahan ':'Desa ')+w.desa+', Kecamatan '+w.kecamatan+', '+kab+', Provinsi '+w.provinsi;
- {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||'')})});if(pick===null)return;
+ {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan})});if(pick===null)return;
   data.targetRow=pick.row;const note=pick.note;
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
  if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;
