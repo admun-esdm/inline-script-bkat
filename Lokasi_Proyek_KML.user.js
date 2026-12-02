@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.40
+// @version      1.41
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -641,13 +641,16 @@ function cariSumurPerusahaanBaru(nama){
  });
 }
 async function jarakSection(point,nama,region,well){
+ const jarakTeksAwal=d=>d==null?'—':d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m';
  // Nomor sumur sama = sumur yang diperpanjang (data izin sebelumnya); hanya berlaku untuk Izin Perpanjangan.
  const nomorSumur=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},nomorIni=adviceType().type==='Perpanjangan'?nomorSumur(well?.name):null;
  const area=region?.area||region?.options?.[0]?.area,zone=String(region?.depth?.zone||region?.options?.[0]?.depth?.zone||'').replace(/^zona\s+/i,'');
- const aturan=jarakAturan(area?.cat,zone);if(!aturan)return null;
+ let aturan=jarakAturan(area?.cat,zone);
+ // CAT selain Jakarta dan Serang-Tangerang: tidak ada jarak minimal; tampilkan kepemilikan dan jarak sumur produksi perusahaan yang sama.
+ if(!aturan){if(!clean(area?.cat))return null;aturan={m:null,kep:'',info:true};}
  const sec={title:'Jarak antarsumur',lines:[]};
  const batas=aturan.m?'Zona '+zone+' CAT '+area.cat+': Jarak antarsumur minimal '+aturan.m+' meter':'Zona '+(zone||'?')+' CAT '+area.cat+': Jarak antarsumur mengacu peraturan perundang-undangan';
- sec.lines.push(batas+' ('+aturan.kep+').');
+ if(!aturan.info)sec.lines.push(batas+' ('+aturan.kep+').');
  if(!clean(nama)){sec.badge={tone:'mid',text:'Nama perusahaan belum terbaca'};return sec;}
  const r=await cariSumurPerusahaan(nama);
  if(!r.ok){sec.badge={tone:'mid',text:'Belum dapat dicek'};sec.lines.push('Pencarian di Form Data Teknis Evaluator gagal: '+r.message);return sec;}
@@ -660,27 +663,27 @@ async function jarakSection(point,nama,region,well){
  }
  list.sort((a,b)=>(a.d??1e12)-(b.d??1e12));
  const tunggal='Tidak ada kepemilikan sumur lebih dari satu untuk '+clean(nama);
- const metaDasar={m:aturan.m,kep:aturan.kep,zona:'Zona '+zone+' CAT '+area.cat,nama:clean(nama),near:[]};
+ const metaDasar={m:aturan.m,kep:aturan.kep,zona:'Zona '+zone+' CAT '+area.cat,nama:clean(nama),near:[],info:!!aturan.info};
  if(!list.length){sec.badge={tone:'ok',text:tunggal};sec.lines.push('Dicari di Form Data Teknis Evaluator (tanpa PT, CV, dan SB x): tidak ditemukan sumur lain selain sumur yang dimohonkan.');sec.meta={...metaDasar,tunggal:true};return sec;}
  // Nomor sumur sama dengan sumur ini = sumur yang sama dari izin sebelumnya (mis. perpanjangan): tidak dihitung jaraknya.
  const isSame=w=>w.samaNo||(w.d!=null&&w.d<5);
  const same=list.filter(isSame),near=aturan.m?list.filter(w=>!isSame(w)&&w.d!=null&&w.d<aturan.m):[];
  const lain=list.filter(w=>!isSame(w));
- sec.badge=!lain.length?{tone:'ok',text:tunggal}:near.length?{tone:'bad',text:'Terdapat '+near.length+' sumur yang memiliki jarak kurang dari '+aturan.m+' meter'}:aturan.m?{tone:'ok',text:'Semua sumur memiliki jarak aman dengan sumur yang dimohonkan'}:{tone:'mid',text:list.length+' sumur lain ditemukan'};
+ sec.badge=!lain.length?{tone:'ok',text:tunggal}:near.length?{tone:'bad',text:'Terdapat '+near.length+' sumur yang memiliki jarak kurang dari '+aturan.m+' meter'}:aturan.m?{tone:'ok',text:'Semua sumur memiliki jarak aman dengan sumur yang dimohonkan'}:aturan.info?{tone:'info',text:'Terdapat '+lain.length+' sumur lain milik '+clean(nama)+'; terdekat '+jarakTeksAwal(lain.find(w=>w.d!=null)?.d)}:{tone:'mid',text:list.length+' sumur lain ditemukan'};
  // Alasan: jarak minimal berlaku terhadap SETIAP sumur lain; cukup satu sumur yang terlalu dekat untuk diberi peringatan.
  const nm=w=>clean(w.sumur)||'Baris '+w.row;
  const samaNo=list.filter(w=>w.samaNo),samaKoord=list.filter(w=>!w.samaNo&&w.d!=null&&w.d<5);
  if(samaNo.length)sec.lines.push(samaNo.map(nm).join(', ')+' adalah sumur yang dimohonkan (data izin sebelumnya), tidak dihitung dalam aturan jarak.');
  if(samaKoord.length)sec.lines.push('Koordinat '+samaKoord.map(nm).join(', ')+' sama dengan sumur ini: periksa apakah sumur yang sama atau koordinat yang keliru.');
- sec.lines.push(!lain.length?'Data sumur ini di Form Data Teknis Evaluator:':list.length+' sumur lain milik '+clean(nama)+' di Form Data Teknis Evaluator'+(r.more?' (300 pertama)':'')+(list.length>15?', 15 terdekat ditampilkan':'')+':');
+ sec.lines.push(!lain.length?'Data sumur ini di Form Data Teknis Evaluator:':list.length+' sumur lain milik '+clean(nama)+' di Form Data Teknis Evaluator'+(r.more?' (300 pertama)':'')+(list.length>8?', urut dari yang terdekat':'')+':');
  const jarakTeks=(d,w)=>(d==null?'koordinat tidak terbaca':d<5?'sama (0 m)':d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m')+(w&&w.samaNo?' (sumur sama)':'');
- const shown=list.slice(0,15);
+ const shown=list;
  sec.table={head:['Sumur','Jarak','Bujur','Lintang','ID OSS','Tracking'],
   rows:shown.map(w=>[nm(w),jarakTeks(w.d,w)+(!isSame(w)&&w.d!=null&&aturan.m&&w.d<aturan.m?' ⚠':''),clean(w.lng)||'—',clean(w.lat)||'—',clean(w.id)||'—',clean(w.tracking)||'—']),
   warn:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d<aturan.m),
   pass:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d>=aturan.m)};
  sec.plainRows=sec.table.rows.map(r=>'  '+r.join(' | '));
- sec.meta={...metaDasar,near:near.map(w=>({n:nm(w),d:Math.round(w.d)})),tunggal:!lain.length};
+ sec.meta={...metaDasar,near:near.map(w=>({n:nm(w),d:Math.round(w.d)})),tunggal:!lain.length,lain:lain.length,terdekat:jarakTeksAwal(lain.find(w=>w.d!=null)?.d)};
  return sec;
 }
 // ---------- Izin Perpanjangan: kesesuaian koordinat SIPA lama dengan data teknis INLINE (toleransi 50 m) ----------
@@ -766,8 +769,8 @@ function showReport(sections,plain,fill){
  .muted{color:#667085;font-size:12.5px}
  .badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700}
  .sg{display:grid;gap:6px;margin:8px 0}.sr{display:grid;grid-template-columns:170px 1fr 1fr;gap:8px;align-items:center}.sl{font-weight:700;color:#5c4f00;font-size:13px}.sv{font:600 13.5px Consolas,monospace;background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:7px 10px}.si{font:600 13.5px Consolas,monospace;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;outline:0;min-width:0}.si:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}.line.muted{color:#667085;font-size:12.5px;margin-top:6px}
- .jt{margin-top:10px;overflow-x:auto;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:collapse;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
- .ok{background:#ecfdf3;color:#067647}.mid{background:#fffaeb;color:#93370d}.bad{background:#fef3f2;color:#b42318}
+ .jt{margin-top:10px;overflow:auto;max-height:280px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:collapse;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
+ .ok{background:#ecfdf3;color:#067647}.mid{background:#fffaeb;color:#93370d}.info{background:#eff8ff;color:#175cd3}.bad{background:#fef3f2;color:#b42318}
  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px}
  .card{border:1px solid #e3d64a;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,#fffbd1,#fff);transition:transform .18s cubic-bezier(.2,.9,.3,1.3),box-shadow .18s}
  .card:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(17,17,17,.08)}
@@ -866,6 +869,7 @@ function showReport(sections,plain,fill){
   if(jar?.meta){const m=jar.meta;
    if(m.near.length)issues.push('Terdapat '+m.near.length+' sumur milik '+m.nama+' yang memiliki jarak kurang dari '+m.m+' meter dengan sumur yang dimohonkan ('+m.near.map(x=>x.n+': '+x.d+' m').join('; ')+'), tidak sesuai ketentuan jarak antarsumur '+m.zona+' ('+m.kep+'). Mohon titik sumur disesuaikan.');
    else if(m.tunggal)info.push('tidak ada kepemilikan sumur lebih dari satu untuk '+m.nama+' di Form Data Teknis Evaluator');
+   else if(m.info&&m.lain)info.push(m.nama+' memiliki '+m.lain+' sumur lain di Form Data Teknis Evaluator (terdekat '+m.terdekat+' dari sumur yang dimohonkan)');
    else if(m.m)info.push('jarak dengan sumur lain milik perusahaan memenuhi jarak minimal '+m.m+' meter ('+m.zona+')');}
   const sp=find('^koordinat sipa');
   if(sp?.state){const d=sp.state.d.toFixed(1).replace('.',',');

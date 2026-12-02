@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.15
+// @version      3.16
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -363,6 +363,28 @@ const MONITOR=/^\/inline\/internal\/Monitoring-izin\//i.test(location.pathname);
    onerror:()=>send({ok:false,message:'Koneksi ke Apps Script gagal.'}),ontimeout:()=>send({ok:false,message:'Pencarian sumur terlalu lama (lebih dari 30 detik).'})});
  });
 })();
+// Jarak antarsumur untuk catatan Master data: sumur lain milik perusahaan yang sama (Form Data Teknis Evaluator).
+function jarakSumurTeks({nama,lng,lat,tracking,sumur,perpanjangan}){
+ return new Promise(resolve=>{
+  if(!clean(nama)||!Number.isFinite(+lng)||!Number.isFinite(+lat))return resolve({error:'Nama/koordinat belum terbaca.'});
+  if(!String(WEB_APP_URL||'').startsWith('https://script.google.com/macros/s/')||!TOKEN||TOKEN==='ISI_TOKEN_DI_SINI')return resolve({error:'Token belum diisi.'});
+  GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action:'sumur_perusahaan',data:{nama:clean(nama).slice(0,200)}}),timeout:30000,
+   onload:r=>{let j=null;try{j=JSON.parse(r.responseText);}catch{}
+    if(!j||j.ok===false)return resolve({error:j&&/Paket ini hanya menerima/.test(j.message||'')?'Apps Script Penerima belum diperbarui.':(j?.message||'Jawaban server tidak terbaca.')});
+    const R=6371008.8,rad=x=>x*Math.PI/180,num=v=>Number(String(v??'').trim().replace(',','.'));
+    const dist=(a,b)=>{const dLat=rad(b[1]-a[1]),dLng=rad(b[0]-a[0]);const h=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+    const no=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},ini=perpanjangan?no(sumur):null;
+    const list=[];
+    for(const w of j.rows||[]){if(tracking&&clean(w.tracking)===clean(tracking))continue;if(ini!=null&&no(w.sumur)===ini)continue;
+     const p=[num(w.lng),num(w.lat)];if(!p.every(Number.isFinite)||Math.abs(p[0])>180||Math.abs(p[1])>90)continue;
+     const d=dist([+lng,+lat],p);if(d<5)continue;list.push({n:clean(w.sumur)||'Baris '+w.row,d});}
+    list.sort((a,b)=>a.d-b.d);
+    const t=d=>d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m';
+    const asal=clean(sumur)||'sumur yang dimohonkan';
+    resolve({text:list.length?list.map((w,i)=>(i?'jarak ':'Jarak ')+asal+' ke '+w.n+' adalah '+t(w.d)).join(', ')+'.':'Tidak ada kepemilikan sumur lebih dari satu untuk '+clean(nama)+'.',count:list.length});},
+   onerror:()=>resolve({error:'Koneksi ke Apps Script gagal.'}),ontimeout:()=>resolve({error:'Pencarian sumur terlalu lama.'})});
+ });
+}
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 function number(s,label){
  const t=clean(s).replace(/\s/g,'');
@@ -955,7 +977,7 @@ function chooseMasterNote(auto,last){
 // R20: satu pop up untuk Nomor baris + Catatan.
 // mode 'master' (Pengusahaan/Persetujuan): setelah nomor baris diisi, catatan terakhir di baris itu dibaca otomatis.
 // mode 'imbuhan' (Sumur Pantau/Imbuhan): pilihan catatan Sesuai / Ada catatan.
-function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data'}={}){
+function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data',jarak=null}={}){
  return new Promise(resolve=>{
   const d=airaDialog();
   d.style.cssText='width:min(680px,calc(100vw - 40px));max-height:90vh;overflow:auto;box-sizing:border-box;border:0;border-radius:12px;padding:24px;background:#fff;color:#24344a;font:14px/1.5 Arial,sans-serif;box-shadow:0 16px 60px #0005';
@@ -971,6 +993,7 @@ function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data'}=
   `<div data-a="prevbox" hidden style="${box}border:1px solid #eee7a0;background:#fffbd1"><div style="font-size:11.5px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:#6b6413;margin-bottom:4px">Catatan terakhir (baris ini)</div><div data-a="prev" style="white-space:pre-wrap;font-size:13.5px;color:#1d2939"></div></div>
   <div data-a="autobox" hidden style="${box}border:1px dashed #d0d5dd;font-size:12.5px;color:#475467"><b>Catatan otomatis terbaru:</b> <span data-a="auto"></span></div>`}
   <textarea rows="4" ${mode==='imbuhan'?'disabled placeholder="Tulis catatan…"':''} style="width:100%;box-sizing:border-box;padding:9px;border:1px solid #9caabc;border-radius:6px;font:14px/1.5 Arial,sans-serif;resize:vertical"></textarea>
+  ${mode!=='imbuhan'&&jarak?`<div data-a="jarakbox" style="margin-top:8px;padding:9px 12px;border:1px dashed #d0d5dd;border-radius:10px;background:#fcfcfd;display:flex;gap:10px;align-items:center"><div style="flex:1;min-width:0;font-size:12.5px;color:#475467"><b style="color:#344054">Jarak antarsumur:</b> <span data-a="jarak">memuat sumur lain milik perusahaan…</span></div><button type="button" data-a="addjarak" hidden style="flex:none">+ Tambahkan ke catatan</button></div>`:''}
   <div data-a="state" style="margin-top:6px;font-size:12.5px;font-weight:bold;min-height:1em"></div>
   <div role="alert" hidden style="color:#b42318;margin-top:6px"></div>
   <div style="display:flex;gap:8px;justify-content:space-between;margin-top:14px;flex-wrap:wrap"><span style="display:flex;gap:8px;flex-wrap:wrap">${mode==='imbuhan'?'':'<button type="button" data-a="sync" hidden title="Ganti baris CAT, zona, dan debit optimum lama dengan hasil cek terbaru; catatan lain tetap">Perbarui</button><button type="button" data-a="reset">Kembalikan otomatis</button>'}</span>
@@ -990,6 +1013,9 @@ function chooseRowAndNote({mode='master',auto='',tracking='',tab='Master data'}=
   if(mode!=='imbuhan'){
    ta.value=auto||'';
    ta.addEventListener('input',()=>{edited=true;show();});
+   if(jarak){const sp=q('[data-a=jarak]'),ab=q('[data-a=addjarak]');
+    Promise.resolve(jarak).then(r=>{if(!sp.isConnected)return;if(!r||r.error){sp.textContent='belum dapat dicek'+(r?.error?' ('+r.error+')':'')+'.';return;}sp.textContent=r.text;ab.hidden=false;
+     ab.onclick=()=>{const cur=ta.value.replace(/\s+$/,'');if(!cur.includes(r.text))ta.value=(cur?cur+'\n':'')+r.text;edited=true;show();ab.textContent='Ditambahkan ✓';ab.disabled=true;ta.focus();};});}
    q('[data-a=reset]').onclick=()=>{ta.value=prev||auto||'';edited=false;show();ta.focus();};
    q('[data-a=sync]').onclick=()=>{const lines=ta.value.split(/\r?\n/);let hit=false;const out=lines.map(l=>{if(!hit&&NOTE_MANAGED.test(l.trim())){hit=true;return auto;}return l;});ta.value=hit?out.join('\n'):(auto+(ta.value.trim()?'\n'+ta.value:''));edited=true;show();ta.focus();};
    // Baca catatan terakhir setiap kali nomor baris berubah (jeda singkat setelah berhenti mengetik).
@@ -1082,7 +1108,7 @@ async function complete(clicked){
  if(!contact.telp||!contact.email)throw Error('Telepon/email Profil Badan Usaha belum terbaca.');
  data.telp=contact.telp;data.email=contact.email;
  data.wilayah=region.fields;
- {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data'});if(pick===null)return;
+ {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||'')})});if(pick===null)return;
   data.targetRow=pick.row;const note=pick.note;
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
  if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan))return;
@@ -1179,7 +1205,7 @@ async function completeSetuju(clicked){
  // Tidak ada kolom alamat lokasi sumur pada form persetujuan: lokasi = administrasi hasil cek wilayah.
  const w=data.wilayah,kab=/^(Kabupaten|Kota)\b/i.test(w.kabupaten)?w.kabupaten:(/kota/i.test(f.kab)?'Kota ':'Kabupaten ')+w.kabupaten;
  data.lokasi=(/^kota\b/i.test(kab)?'Kelurahan ':'Desa ')+w.desa+', Kecamatan '+w.kecamatan+', '+kab+', Provinsi '+w.provinsi;
- {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data'});if(pick===null)return;
+ {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||'')})});if(pick===null)return;
   data.targetRow=pick.row;const note=pick.note;
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
  if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;

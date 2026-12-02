@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.0
+// @version      1.6.1
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -591,26 +591,34 @@ async function openPopup(btn,opts={}){
 // Isian disimpan di PC ini per nomor tracking dan dipakai otomatis oleh "Data Lengkap Dewatering".
 // ---------------------------------------------------------------------------------
 const DEW_SOURCE='Cek Dokumen Teknis Dewatering',DEW_TOL=10;
-const DEW_CSS=`.bd.dw{grid-template-columns:minmax(0,1fr) minmax(560px,720px)}
-.dwt{border:1px solid #eaecf0;border-radius:12px;overflow:auto;max-height:46vh}.dwt table{width:100%;border-collapse:collapse;font-size:13px}
-.dwt th{position:sticky;top:0;background:#fcfcfd;text-align:left;font-size:11.5px;color:#667085;font-weight:700;padding:7px 8px;border-bottom:1px solid #eaecf0;white-space:nowrap}
-.dwt td{padding:7px 7px;border-bottom:1px solid #f2f4f7;vertical-align:top;white-space:nowrap}.dwt td.c{font:600 12.5px Consolas,"Segoe UI",monospace;user-select:all}
-.dwt tr.ok td{background:#ecfdf3}.dwt tr.no td{background:#fef3f2}.dwt .w{display:block;white-space:normal;min-width:170px;font:600 11.5px "Segoe UI",Arial;color:#B54708;margin-top:2px}
-.mk{display:flex;gap:4px}.mk button{all:unset;cursor:pointer;width:26px;height:24px;border-radius:6px;border:1px solid #d0d5dd;display:grid;place-items:center;font-weight:800;font-size:12px;background:#fff;color:#98a2b3}
+const DEW_CSS=`.bd.dw{grid-template-columns:minmax(0,1fr) clamp(480px,46%,700px)}.bd.dw>.vw,.bd.dw .cv{overflow:hidden;contain:paint}
+.bd.dw>.fm{position:relative;z-index:2;background:#fff;overflow:hidden;box-shadow:-1px 0 0 #eaecf0;padding:12px 18px;gap:10px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid #eaecf0;flex:none}.tabs button{all:unset;cursor:pointer;padding:8px 12px;font-weight:700;font-size:13.5px;color:#667085;border-bottom:3px solid transparent;margin-bottom:-1px}.tabs button.on{color:#101828;border-color:#FFF500}.tabs button em{font-style:normal;font-weight:700;font-size:11.5px;background:#f2f4f7;color:#475467;border-radius:99px;padding:1px 7px;margin-left:5px}
+.pane{display:flex;flex-direction:column;gap:9px;min-height:0;flex:1}.pane[hidden]{display:none}.pane.isi{overflow:auto}
+.hint{font-size:12.5px;color:#5c4d00;background:#fffbe6;border:1px solid #f2e27a;border-radius:9px;padding:7px 10px;line-height:1.45}.hint kbd{font:700 11px Consolas,monospace;background:#fff;border:1px solid #d0d5dd;border-bottom-width:2px;border-radius:4px;padding:0 4px}
+.prog{display:flex;align-items:center;gap:10px;font-size:12.5px;color:#475467}.prog .bar{flex:1;height:8px;border-radius:99px;background:#f2f4f7;overflow:hidden;display:flex}.prog .bar i{display:block;height:100%}.prog .bar .g{background:#12B76A}.prog .bar .r{background:#F04438}.prog b{color:#101828}
+.wsum{display:flex;gap:6px;flex-wrap:wrap}.wsum button{all:unset;cursor:pointer;font:700 12px "Segoe UI",Arial;color:#B54708;background:#FFFAEB;border:1px solid #FEDF89;border-radius:99px;padding:3px 10px}.wsum button.on{background:#B54708;color:#fff;border-color:#B54708}
+.tool{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.tool input{flex:1;min-width:120px;border:1px solid #d0d5dd;border-radius:8px;padding:6px 10px;font:13px "Segoe UI",Arial;outline:0}.tool input:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}
+.seg2{display:flex;border:1px solid #d0d5dd;border-radius:8px;overflow:hidden}.seg2 button{all:unset;cursor:pointer;padding:5px 9px;font:700 12px "Segoe UI",Arial;color:#475467;border-left:1px solid #eaecf0}.seg2 button:first-child{border-left:0}.seg2 button.on{background:#101828;color:#fff}
+.dwt{border:1px solid #eaecf0;border-radius:10px;overflow:auto;flex:1;min-height:120px}.dwt table{width:100%;border-collapse:collapse;font-size:12.5px}
+.dwt th{position:sticky;top:0;z-index:1;background:#fcfcfd;text-align:left;font-size:11px;color:#667085;font-weight:700;padding:6px;border-bottom:1px solid #eaecf0;white-space:normal}.dwt th small{font-weight:600;color:#98a2b3}
+.dwt td{padding:2px 6px;height:28px;border-bottom:1px solid #f2f4f7;vertical-align:middle;white-space:nowrap}.dwt td.c{font:600 12px Consolas,"Segoe UI",monospace}.dwt td.n{color:#98a2b3;font-size:11px;text-align:right}
+.dwt tbody tr{cursor:pointer}.dwt tbody tr:hover td{background:#f9fafb}.dwt tr.ok td{background:#ecfdf3}.dwt tr.no td{background:#fef3f2}.dwt tr.sel td{box-shadow:inset 0 2px 0 #c4b500,inset 0 -2px 0 #c4b500}.dwt tr[hidden]{display:none}
+.dwt .wi{color:#B54708;font-weight:800;margin-left:4px;cursor:help}.dwt a{color:#175CD3;font-weight:700;text-decoration:none}
+.mk{display:flex;gap:3px}.mk button{all:unset;cursor:pointer;width:22px;height:20px;border-radius:6px;border:1px solid #d0d5dd;display:grid;place-items:center;font-weight:800;font-size:11.5px;background:#fff;color:#98a2b3}
 .mk button.on[data-v="ok"]{background:#12B76A;border-color:#12B76A;color:#fff}.mk button.on[data-v="no"]{background:#F04438;border-color:#F04438;color:#fff}
-.dws{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#475467}.dws b{color:#101828}.dws .sp{flex:1}
-.dwt a{color:#175CD3;font-weight:700;text-decoration:none}`;
+.empty{padding:16px;text-align:center;color:#667085;font-size:13px}`;
 const dewKey=t=>'aira-dew-'+(t||location.pathname);
+const DEW_W={swap:'Longitude/Latitude tertukar',range:'koordinat di luar rentang',nan:'koordinat bukan angka',fmt:'penulisan koordinat tidak standar',neg:'kedalaman bertanda minus'};
 function dewCheck(w){
  const warn=[],num=v=>{const t=clean(v).replace(',','.');return /^-?\d+(\.\d+)?$/.test(t)?Number(t):null;};
  const x=num(w.x),y=num(w.y);
- if(x===null||y===null)warn.push('koordinat bukan angka desimal');
- else{if(Math.abs(y)>90&&Math.abs(x)<=90)warn.push('Longitude/Latitude tertukar');else if(Math.abs(x)>180||Math.abs(y)>90)warn.push('koordinat di luar rentang');
-  if(!/^-?\d{1,3}\.\d{4,}$/.test(clean(w.x))||!/^-?\d{1,3}\.\d{4,}$/.test(clean(w.y)))warn.push('penulisan tidak standar (decimal degree, min. 4 desimal)');}
- if([w.kedalaman,w.pompa].some(v=>(num(v)??0)<0))warn.push('kedalaman bertanda minus');
- const ok=x!==null&&y!==null&&!warn.includes('Longitude/Latitude tertukar');
- const lat=warn.includes('Longitude/Latitude tertukar')?x:y,lng=warn.includes('Longitude/Latitude tertukar')?y:x;
- return {warn,maps:x!==null&&y!==null?'https://www.google.com/maps?q='+lat+','+lng:'',ok};
+ if(x===null||y===null)warn.push('nan');
+ else{if(Math.abs(y)>90&&Math.abs(x)<=90)warn.push('swap');else if(Math.abs(x)>180||Math.abs(y)>90)warn.push('range');
+  if(!/^-?\d{1,3}\.\d{4,}$/.test(clean(w.x))||!/^-?\d{1,3}\.\d{4,}$/.test(clean(w.y)))warn.push('fmt');}
+ if([w.kedalaman,w.pompa].some(v=>(num(v)??0)<0))warn.push('neg');
+ const sw=warn.includes('swap');
+ return {warn,maps:x!==null&&y!==null?'https://www.google.com/maps?q='+(sw?x:y)+','+(sw?y:x):''};
 }
 let dewOpen=false;
 async function openDew(btn){
@@ -626,13 +634,19 @@ async function openDew(btn){
  const marks=Object.assign({},saved.cek||{});
  const host=document.createElement('div');document.body.append(host);const root=host.attachShadow({mode:'open'});
  const sub=[data.nama,tracking?'Tracking '+tracking:'',clean(jenisIzin())].filter(Boolean).map(esc).join(' · ');
- const wells=data.wells.map(w=>({...w,chk:dewCheck(w)}));
- const rowHtml=(w,i)=>`<tr data-i="${i}" class="${marks[w.sumur]||''}"><td><div class="mk"><button type="button" data-v="ok" title="Sesuai dokumen teknis (≤${DEW_TOL} m)">✓</button><button type="button" data-v="no" title="Tidak sesuai">✗</button></div></td><td><b>${esc(w.sumur)}</b>${w.chk.warn.length?`<span class="w">⚠ ${esc(w.chk.warn.join('; '))}</span>`:''}</td><td class="c">${esc(w.x)}</td><td class="c">${esc(w.y)}</td><td>${esc(w.kedalaman)}</td><td>${esc(w.pompa)}</td><td>${esc(w.debit)}</td><td>${w.chk.maps?`<a href="${w.chk.maps}" target="_blank" rel="noopener" title="Buka di Google Maps">↗</a>`:''}</td></tr>`;
+ const wells=data.wells.map((w,i)=>({...w,i,chk:dewCheck(w)}));
+ const wcount={};for(const w of wells)for(const k of w.chk.warn)wcount[k]=(wcount[k]||0)+1;
+ const rowHtml=w=>`<tr data-i="${w.i}"><td class="n">${w.i+1}</td><td><div class="mk"><button type="button" data-v="ok" title="Sesuai (S)">✓</button><button type="button" data-v="no" title="Tidak sesuai (T)">✗</button></div></td><td><b>${esc(w.sumur)}</b>${w.chk.warn.length?`<span class="wi" title="${esc(w.chk.warn.map(k=>DEW_W[k]).join('; '))}">⚠</span>`:''}</td><td class="c">${esc(w.x)}</td><td class="c">${esc(w.y)}</td><td>${esc(w.kedalaman)} / ${esc(w.pompa)}</td><td>${esc(w.debit)}</td><td>${w.chk.maps?`<a href="${w.chk.maps}" target="_blank" rel="noopener" title="Buka di Google Maps">↗</a>`:''}</td></tr>`;
  const field=(k,label,rows,pem)=>`<label class="f" data-f="${k}"><span class="l">${label}</span><span class="in"><textarea data-k="${k}" rows="${rows}">${esc(saved[k]??'')}</textarea></span><em class="pm">Pemohon: ${pem?esc(pem)+` <a class="use" data-use="${k}">pakai</a>`:'(kosong)'}</em></label>`;
- const form=`<div class="tip"><b>Koordinat sumur dewatering yang diinput pemohon (${wells.length}${data.total>wells.length?' dari '+data.total:''} sumur).</b> Cocokkan satu per satu dengan dokumen teknis di kiri. Toleransi selisih maks. <b>${DEW_TOL} m</b>; tandai ✓ sesuai atau ✗ tidak sesuai.</div>
-  <div class="dwt"><table><thead><tr><th>Cek</th><th>Sumur</th><th>Bujur (X)</th><th>Lintang (Y)</th><th>Kedalaman<br>sumur (m)</th><th>Kedalaman<br>pompa (m)</th><th>Debit<br>(m³/hari)</th><th></th></tr></thead><tbody>${wells.map(rowHtml).join('')||'<tr><td colspan="8">Daftar sumur kosong.</td></tr>'}</tbody></table></div>
-  <div class="dws"><span class="sum"></span><span class="sp"></span><button type="button" class="cbtn" data-a="allok">Tandai semua sesuai</button><button type="button" class="cbtn" data-a="copy">Salin daftar koordinat</button></div>
-  ${field('metode','Metode Dewatering',3,data.metode)}${field('pompa','Jenis dan Kapasitas Pompa (sertakan satuan)',2,data.pompa)}${field('keterangan','Keterangan/Peruntukan',3,data.keterangan)}`;
+ const form=`<div class="tabs"><button type="button" class="on" data-tab="kor">Koordinat sumur<em>${wells.length}</em></button><button type="button" data-tab="isi">Isian Data Lengkap<em class="isiN">0/3</em></button></div>
+ <div class="pane kor">
+  <div class="hint">Toleransi maks. <b>${DEW_TOL} m</b> · klik baris, lalu <kbd>S</kbd> sesuai · <kbd>T</kbd> tidak sesuai · <kbd>↑</kbd><kbd>↓</kbd> pindah</div>
+  <div class="prog"><div class="bar"><i class="g"></i><i class="r"></i></div><span class="pt"></span></div>
+  <div class="tool"><div class="wsum">${Object.entries(wcount).map(([k,n])=>`<button type="button" data-w="${k}" title="Tampilkan hanya sumur ini">⚠ ${esc(DEW_W[k])} · ${n}</button>`).join('')}</div><span style="flex:1"></span><button type="button" class="cbtn" data-a="visok">✓ Tandai yang tampil sesuai</button><button type="button" class="cbtn" data-a="copy">Salin koordinat</button></div>
+  <div class="tool"><input type="search" placeholder="Cari nomor sumur…" data-q><div class="seg2" data-f><button type="button" class="on" data-fl="all">Semua</button><button type="button" data-fl="todo">Belum</button><button type="button" data-fl="no">Tidak sesuai</button></div></div>
+  <div class="dwt"><table><thead><tr><th>#</th><th>Cek</th><th>Sumur</th><th>Bujur (X)</th><th>Lintang (Y)</th><th>Kedalaman (m)<br><small>sumur / pompa</small></th><th>Debit<br><small>m³/hari</small></th><th></th></tr></thead><tbody>${wells.map(rowHtml).join('')}</tbody></table><div class="empty" hidden></div></div>
+ </div>
+ <div class="pane isi" hidden>${field('metode','Metode Dewatering',3,data.metode)}${field('pompa','Jenis dan Kapasitas Pompa (sertakan satuan)',2,data.pompa)}${field('keterangan','Keterangan/Peruntukan',3,data.keterangan)}<div class="na">Isian ini disimpan di PC ini untuk tracking ${esc(tracking||'-')} dan otomatis terisi saat <b>Data Lengkap Dewatering</b>.</div></div>`;
  const evd=document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan');
  root.innerHTML=`<style>${CSS}${DEW_CSS}</style><div class="back"><div class="m" role="dialog" aria-label="${DEW_SOURCE}">
   <div class="hd"><img src="${LOGO}" alt="Kementerian ESDM"><div><h2>${DEW_SOURCE}</h2><div class="sub">${sub}</div></div><button class="x" title="Tutup" data-a="close">✕</button></div>
@@ -642,37 +656,59 @@ async function openDew(btn){
   <div class="ft">${evd?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn p" data-a="save">Simpan untuk Data Lengkap Dewatering</button></div>
  </div></div>`;
  const $=q=>root.querySelector(q),$$=q=>[...root.querySelectorAll(q)];
+ const trs=$$('tbody tr[data-i]');
  const close=()=>{if(!dewOpen)return;dewOpen=false;document.removeEventListener('keydown',onKey,true);$('.back')?.classList.add('out');setTimeout(()=>host.remove(),190);};
- const onKey=e=>{if(e.key==='Escape'&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
- document.addEventListener('keydown',onKey,true);
  const values=()=>Object.fromEntries($$('[data-k]').map(el=>[el.dataset.k,el.value.trim()]));
- function refresh(){
-  for(const tr of $$('tbody tr[data-i]')){const w=wells[tr.dataset.i],m=marks[w.sumur]||'';tr.className=m;tr.querySelectorAll('.mk button').forEach(b=>b.classList.toggle('on',b.dataset.v===m));}
-  const ok=wells.filter(w=>marks[w.sumur]==='ok').length,no=wells.filter(w=>marks[w.sumur]==='no').length,rest=wells.length-ok-no,warn=wells.filter(w=>w.chk.warn.length).length;
-  $('.sum').innerHTML=`Sesuai <b>${ok}</b> · Tidak sesuai <b>${no}</b> · Belum dicek <b>${rest}</b>`;
-  const v=values(),done=['metode','pompa','keterangan'].filter(k=>v[k]).length;
-  $('.nt').innerHTML=`Isian ${done}/3`+(warn?` · <b>⚠ ${warn} sumur perlu diperhatikan</b>`:'')+(rest?` · ${rest} sumur belum dicek`:'');
+ let fl='all',wf='',q='',sel=-1;
+ const visible=w=>(fl==='all'||(fl==='todo'&&!marks[w.sumur])||(fl==='no'&&marks[w.sumur]==='no'))&&(!wf||w.chk.warn.includes(wf))&&(!q||w.sumur.toLowerCase().includes(q));
+ function paintRow(w){const tr=trs[w.i],m=marks[w.sumur]||'';tr.classList.toggle('ok',m==='ok');tr.classList.toggle('no',m==='no');for(const b of tr.querySelectorAll('.mk button'))b.classList.toggle('on',b.dataset.v===m);}
+ function stats(){
+  const ok=wells.filter(w=>marks[w.sumur]==='ok').length,no=wells.filter(w=>marks[w.sumur]==='no').length,n=wells.length||1,rest=wells.length-ok-no;
+  $('.bar .g').style.width=(ok/n*100)+'%';$('.bar .r').style.width=(no/n*100)+'%';
+  $('.pt').innerHTML=`Sesuai <b>${ok}</b> · Tidak sesuai <b>${no}</b> · Belum <b>${rest}</b>`;
+  const v=values(),done=['metode','pompa','keterangan'].filter(k=>v[k]).length;$('.isiN').textContent=done+'/3';
+  const warn=wells.filter(w=>w.chk.warn.length).length;
+  $('.nt').innerHTML=`${ok+no}/${wells.length} sumur dicek · isian ${done}/3`+(warn?` · <b>⚠ ${warn} sumur perlu diperhatikan</b>`:'');
  }
- refresh();root.addEventListener('input',refresh);
+ function applyFilter(){let shown=0;for(const w of wells){const v=visible(w);trs[w.i].hidden=!v;if(v)shown++;}const e=$('.empty');e.hidden=!!shown;e.textContent=shown?'':'Tidak ada sumur yang cocok dengan filter.';}
+ function select(i,scroll=true){trs[sel]?.classList.remove('sel');sel=i;const tr=trs[i];if(!tr)return;tr.classList.add('sel');if(scroll)tr.scrollIntoView({block:'nearest'});}
+ const nextVisible=(from,dir=1)=>{for(let i=from+dir;i>=0&&i<wells.length;i+=dir)if(!trs[i].hidden)return i;return -1;};
+ function mark(i,v){const w=wells[i];if(!w)return;marks[w.sumur]=marks[w.sumur]===v?'':v;paintRow(w);stats();}
+ wells.forEach(paintRow);stats();applyFilter();
+ const onKey=e=>{
+  if(e.key==='Escape'&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();return;}
+  const t=e.composedPath()[0];if(t&&/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))return;if($('.pane.kor').hidden||sel<0)return;
+  const k=e.key.toLowerCase();
+  if(k==='s'||k==='t'){e.preventDefault();mark(sel,k==='s'?'ok':'no');if(fl!=='all'){applyFilter();}const n=nextVisible(sel);if(n>=0)select(n);}
+  else if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const n=nextVisible(sel,e.key==='ArrowDown'?1:-1);if(n>=0)select(n);}
+  else if(e.key==='Backspace'||e.key==='Delete'){e.preventDefault();const w=wells[sel];marks[w.sumur]='';paintRow(w);stats();}
+ };
+ document.addEventListener('keydown',onKey,true);
+ root.addEventListener('input',e=>{if(e.target.matches('[data-q]')){q=e.target.value.trim().toLowerCase();applyFilter();}else stats();});
  const store=()=>{try{localStorage.setItem(key,JSON.stringify({...values(),cek:marks,t:Date.now()}));}catch{}};
  root.addEventListener('click',async e=>{
-  const mk=e.target.closest('.mk button');if(mk){const w=wells[mk.closest('tr').dataset.i];marks[w.sumur]=marks[w.sumur]===mk.dataset.v?'':mk.dataset.v;refresh();return;}
-  const u=e.target.closest('[data-use]');if(u){e.preventDefault();$(`[data-k="${u.dataset.use}"]`).value=data[u.dataset.use]||'';refresh();return;}
+  const mk=e.target.closest('.mk button');if(mk){const i=+mk.closest('tr').dataset.i;select(i,false);mark(i,mk.dataset.v);return;}
+  const tr=e.target.closest('tbody tr[data-i]');if(tr&&!e.target.closest('a')){select(+tr.dataset.i,false);return;}
+  const tb=e.target.closest('[data-tab]');if(tb){$$('[data-tab]').forEach(b=>b.classList.toggle('on',b===tb));$('.pane.kor').hidden=tb.dataset.tab!=='kor';$('.pane.isi').hidden=tb.dataset.tab!=='isi';return;}
+  const f=e.target.closest('[data-fl]');if(f){fl=f.dataset.fl;$$('[data-fl]').forEach(b=>b.classList.toggle('on',b===f));applyFilter();return;}
+  const wb=e.target.closest('.wsum [data-w]');if(wb){wf=wf===wb.dataset.w?'':wb.dataset.w;$$('.wsum [data-w]').forEach(b=>b.classList.toggle('on',b.dataset.w===wf));applyFilter();return;}
+  const u=e.target.closest('[data-use]');if(u){e.preventDefault();$(`[data-k="${u.dataset.use}"]`).value=data[u.dataset.use]||'';stats();return;}
   const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close')close();
-  if(a==='allok'){wells.forEach(w=>marks[w.sumur]='ok');refresh();}
-  if(a==='copy'){const t=['Sumur\tBujur (X)\tLintang (Y)',...wells.map(w=>w.sumur+'\t'+w.x+'\t'+w.y)].join('\n');try{await navigator.clipboard.writeText(t);const b=e.target.closest('button');b.textContent='Tersalin ✓';setTimeout(()=>b.textContent='Salin daftar koordinat',1500);}catch{}}
+  if(a==='visok'){const vis=wells.filter(w=>!trs[w.i].hidden);if(vis.length>20&&!(await AIRA_MODAL.ask('Tandai '+vis.length+' sumur yang tampil sebagai sesuai?',{source:DEW_SOURCE})))return;vis.forEach(w=>{marks[w.sumur]='ok';paintRow(w);});stats();if(fl!=='all')applyFilter();}
+  if(a==='copy'){const t=['Sumur\tBujur (X)\tLintang (Y)',...wells.map(w=>w.sumur+'\t'+w.x+'\t'+w.y)].join('\n');try{await navigator.clipboard.writeText(t);const b=e.target.closest('button');b.textContent='Tersalin ✓';setTimeout(()=>b.textContent='Salin koordinat',1500);}catch{}}
   if(a==='save'){const v=values();const miss=[['metode','Metode Dewatering'],['pompa','Jenis dan Kapasitas Pompa'],['keterangan','Keterangan/Peruntukan']].filter(([k])=>!v[k]).map(x=>x[1]);store();
    const b=e.target.closest('button');b.textContent='Tersimpan ✓';setTimeout(()=>{if(b.isConnected)b.textContent='Simpan untuk Data Lengkap Dewatering';},1500);
-   if(miss.length)await AIRA_MODAL.alert(miss.join(', ')+' belum diisi. Isian lain tetap tersimpan dan bisa dilengkapi nanti di sini atau saat Data Lengkap Dewatering.',{title:'Tersimpan sebagian',tone:'info',source:DEW_SOURCE});}
+   if(miss.length)await AIRA_MODAL.alert(miss.join(', ')+' belum diisi (tab Isian Data Lengkap). Isian lain tetap tersimpan dan bisa dilengkapi nanti.',{title:'Tersimpan sebagian',tone:'info',source:DEW_SOURCE});}
   if(a==='eval'){store();const no=wells.filter(w=>marks[w.sumur]==='no'),rest=wells.filter(w=>!marks[w.sumur]);
-   const text=no.length?'Koordinat sumur dewatering '+no.map(w=>w.sumur).join(', ')+' tidak sesuai dengan dokumen teknis (selisih lebih dari '+DEW_TOL+' m). Mohon koordinat disesuaikan.':'Koordinat '+wells.length+' sumur dewatering sesuai dengan dokumen teknis (toleransi '+DEW_TOL+' m).';
-   window.postMessage({kind:'AIRA_EVAL_OPEN',source:DEW_SOURCE,docId:current?.id||'',prefer:'teknis|dewatering|koordinat',back:'← Kembali ke cek dokumen',suggest:{label:no.length?'Pakai: koordinat tidak sesuai':rest.length?'Pakai: koordinat sesuai ('+rest.length+' sumur belum dicek)':'Pakai: koordinat sesuai',text,status:no.length?'Tolak':'Setuju'}},location.origin);}
+   const names=no.length>20?no.slice(0,20).map(w=>w.sumur).join(', ')+' dan '+(no.length-20)+' sumur lainnya':no.map(w=>w.sumur).join(', ');
+   const text=no.length?'Koordinat '+no.length+' sumur dewatering ('+names+') tidak sesuai dengan dokumen teknis (selisih lebih dari '+DEW_TOL+' m). Mohon koordinat disesuaikan.':'Koordinat '+wells.length+' sumur dewatering sesuai dengan dokumen teknis (toleransi '+DEW_TOL+' m).';
+   window.postMessage({kind:'AIRA_EVAL_OPEN',source:DEW_SOURCE,docId:current?.id||'',prefer:'teknis|dewatering|koordinat',back:'← Kembali ke cek dokumen',suggest:{label:no.length?'Pakai: '+no.length+' koordinat tidak sesuai':rest.length?'Pakai: koordinat sesuai ('+rest.length+' belum dicek)':'Pakai: koordinat sesuai',text,status:no.length?'Tolak':'Setuju'}},location.origin);}
   if(a==='pick'){if(list.length){renderList();dd.hidden=!dd.hidden;}}
   if(a==='tab'&&current){try{const f=await loadFile(current);window.open(f.url,'_blank');}catch(err){AIRA_MODAL.error(err.message,{source:DEW_SOURCE});}}
  });
  // Penampil dokumen (sama seperti Cek Gambar Konstruksi)
- const list=listAttachments(),rec=list.find(x=>/dokumen\s+teknis|teknis\s+dewatering/i.test(x.title))||list.find(x=>/teknis/i.test(x.title))||list.find(x=>/dewatering|koordinat|layout|denah/i.test(x.title))||null;
+ const list=listAttachments(),rec=list.find(x=>/dokumen\s+teknis|teknis\s+(kegiatan\s+)?dewatering|gambar\s+teknis/i.test(x.title))||list.find(x=>/teknis/i.test(x.title))||list.find(x=>/dewatering|koordinat|layout|denah/i.test(x.title))||null;
  let current=null;const cv=$('.cv'),dd=$('.dd');
  function renderList(){const rest=list.filter(x=>x!==rec);const item=x=>`<div class="di${current===x?' on':''}" data-id="${x.id}"><span class="ic">${String(x.no).padStart(2,'0')}</span><div><b>${esc(x.title)}</b></div>${current===x?'<span class="ck">✓</span>':''}</div>`;
   dd.innerHTML=`<div class="ddh">Pilih dokumen teknis</div>${rec?`<div class="dg">Disarankan</div>${item(rec)}`:''}<div class="dg">${rec?'Lampiran lain':'Semua lampiran'}</div>${rest.map(item).join('')||'<div class="ddf">Tidak ada lampiran lain.</div>'}<div class="ddf">Hanya untuk melihat; pilihan tidak mengubah lampiran di INLINE.</div>`;}
