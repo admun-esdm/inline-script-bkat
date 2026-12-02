@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.45
+// @version      1.46
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -757,10 +757,15 @@ async function sipaSection(point,nama,well){
    bar.append(bt,tab,nm);body.append(bar,view);}
   else{bar.append(mk('span','pdfn','Lampiran SIPA Lama tidak ditemukan di Dokumen Persyaratan halaman ini.'));body.append(bar);}
   // Cocokkan koordinat isian INLINE dengan foto geotagging (pop up Cek Gambar Konstruksi, mode koordinat).
+  // Koordinat diubah di Cek Gambar Konstruksi (pop up apa pun) -> baris Data teknis INLINE di sini ikut berubah.
+  // Catatan: script ini berjalan di sandbox Tampermonkey, jadi pesan antar-script didengar lewat unsafeWindow.
+  const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;
+  const terapkan=c=>{const a=angkaKoord(c?.lng),b=angkaKoord(c?.lat);if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>180||Math.abs(b)>90)return;
+   if(a===pt[0]&&b===pt[1])return;pt=[a,b];da.textContent=clean(c.lng);db.textContent=clean(c.lat);da.style.background=db.style.background='#fffbd1';upd();};
+  const dengar=e=>{if(!body.isConnected){W.removeEventListener('message',dengar);return;}if(e.origin!==location.origin)return;const k=e.data?.kind;if(k==='AIRA_KOORDINAT_BERUBAH'||k==='AIRA_KGK_CLOSED')terapkan(e.data.coord);};
+  W.addEventListener('message',dengar);
   if(document.documentElement.hasAttribute('data-aira-kgk')){const gb=mk('button','b pdfb','📍 Cocokkan koordinat dengan foto geotagging');gb.type='button';bar.prepend(gb);
-   gb.onclick=()=>{const h=e=>{if(e.source!==window||e.data?.kind!=='AIRA_KGK_CLOSED')return;window.removeEventListener('message',h);const c=e.data.coord||{};const a=angkaKoord(c.lng),b=angkaKoord(c.lat);
-     if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=180&&Math.abs(b)<=90&&(a!==pt[0]||b!==pt[1])){pt=[a,b];da.textContent=clean(c.lng);db.textContent=clean(c.lat);da.style.background=db.style.background='#fffbd1';upd();}};
-    window.addEventListener('message',h);window.postMessage({kind:'AIRA_KGK_OPEN',mode:'koordinat'},location.origin);};}
+   gb.onclick=()=>W.postMessage({kind:'AIRA_KGK_OPEN',mode:'koordinat'},location.origin);}
  };
  return sec;
 }

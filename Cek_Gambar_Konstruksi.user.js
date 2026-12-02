@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.5
+// @version      1.6.6
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -528,7 +528,7 @@ async function openPopup(btn,opts={}){
   const n=syncNote(),ok=x=>/^-?\d{1,3}\.\d+$/.test(x||'');
   if((v.lat&&!ok(v.lat))||(v.lng&&!ok(v.lng))||Math.abs(+v.lat)>90||Math.abs(+v.lng)>180){n.style.color='#B54708';n.textContent='Belum diisi ke INLINE: koordinat belum lengkap/valid.';return;}
   n.style.color='#667085';n.textContent='Mengisi ke form INLINE…';
-  try{const r=await ask('apply',{values:v});if(!r.failed?.length){for(const k in v)formNow[k]=v[k];showFormNow();}n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui.';
+  try{const r=await ask('apply',{values:v});if(!r.failed?.length){for(const k in v)formNow[k]=v[k];showFormNow();window.postMessage({kind:'AIRA_KOORDINAT_BERUBAH',coord:{lat:formNow.lat,lng:formNow.lng}},location.origin);}n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui.';
    if(!r.failed?.length&&(r.filled||[]).length){let w=$('[data-sv]');if(!w){w=document.createElement('div');w.dataset.sv='';w.className='cw';w.innerHTML='💾 <b>Belum tersimpan di INLINE.</b> Setelah menutup pop up ini, klik <b>Simpan</b> pada form Data Teknis evaluator.';n.after(w);}
     const fb=$('.ft .btn.p[data-a="close"]');if(fb)fb.textContent='Selesai — lalu Simpan form INLINE';}}
   catch(err){n.style.color='#B42318';n.textContent='Gagal mengisi ke INLINE: '+err.message;}};
