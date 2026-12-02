@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.42
+// @version      1.43
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -678,8 +678,9 @@ async function jarakSection(point,nama,region,well){
  sec.lines.push(!lain.length?'Data sumur ini di Form Data Teknis Evaluator:':list.length+' sumur lain milik '+clean(nama)+' di Form Data Teknis Evaluator'+(r.more?' (300 pertama)':'')+(list.length>8?', urut dari yang terdekat':'')+':');
  const jarakTeks=(d,w)=>(d==null?'koordinat tidak terbaca':d<5?'sama (0 m)':d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m')+(w&&w.samaNo?' (sumur sama)':'');
  const shown=list;
- sec.table={head:['Sumur','Jarak','Bujur','Lintang','ID OSS','Tracking'],
-  rows:shown.map(w=>[nm(w),jarakTeks(w.d,w)+(!isSame(w)&&w.d!=null&&aturan.m&&w.d<aturan.m?' ⚠':''),clean(w.lng)||'—',clean(w.lat)||'—',clean(w.id)||'—',clean(w.tracking)||'—']),
+ const regT=w=>{const r=clean(w.reg);return r&&!/^0$/.test(r)?r:'—';};
+ sec.table={head:['No. Registrasi','Sumur','Jarak','Bujur','Lintang','ID OSS','Tracking'],
+  rows:shown.map(w=>[regT(w),nm(w),jarakTeks(w.d,w)+(!isSame(w)&&w.d!=null&&aturan.m&&w.d<aturan.m?' ⚠':''),clean(w.lng)||'—',clean(w.lat)||'—',clean(w.id)||'—',clean(w.tracking)||'—']),
   warn:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d<aturan.m),
   pass:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d>=aturan.m)};
  sec.plainRows=sec.table.rows.map(r=>'  '+r.join(' | '));
@@ -690,6 +691,30 @@ async function jarakSection(point,nama,region,well){
 // Data teknis dianggap sama dengan foto geotagging. Koordinat SIPA diambil dari Form Data Teknis Evaluator (sumur yang sama) bila ada,
 // dan dapat diketik/diubah evaluator sesuai PDF SIPA Lama.
 const TOLERANSI_SIPA_M=50;
+// Lampiran Dokumen Persyaratan (sama dengan Download Lampiran): dipakai untuk membuka PDF SIPA Lama.
+function lampiranBase(){
+ const page=new URL(location.href),role=page.pathname.match(/^\/inline\/internal\/(PermohonanIzinStaf|PermohonanIzinPre)\//)?.[1];
+ const pattern=/(?:https:\/\/ngantor\.esdm\.go\.id)?\/inline\/internal\/(?:PermohonanIzinStaf|PermohonanIzinPre)\/view-dokumen-persyaratan\/[^"'\s<>]+/g,routes=new Set();
+ for(const sc of document.scripts)for(const m of String(sc.textContent||'').replace(/\\\//g,'/').matchAll(pattern)){const u=new URL(m[0],page.origin);if(u.origin===page.origin&&!u.search&&!u.hash)routes.add(u.href.replace(/\/$/,''));}
+ const all=[...routes],same=role?all.filter(u=>new URL(u).pathname.startsWith('/inline/internal/'+role+'/')):[],c=same.length?same:all;
+ return c.length===1?c[0]:null;
+}
+function lampiranSipa(){
+ const card=document.querySelector('#card_dokumenPersyaratan');if(!card)return null;
+ const list=[...card.querySelectorAll('.viewFIle')].map(a=>{const td=[...(a.closest('tr')?.querySelectorAll(':scope > td')||[])].find(c=>c.querySelector('div')&&clean(c.querySelector('div').textContent).replace(/\*required/i,'').length>3);
+  return {id:a.getAttribute('data-id'),title:clean(td?.querySelector('div')?.firstChild?.textContent||td?.querySelector('div')?.textContent||'').replace(/\*required/i,'').trim()};}).filter(x=>/^\d+$/.test(x.id||''));
+ return list.find(x=>/sipa\s*lama/i.test(x.title))||list.find(x=>/\bsipa\b/i.test(x.title))||list.find(x=>/izin\s+(lama|sebelumnya)/i.test(x.title))||null;
+}
+const LAMPIRAN_URL=new Map();
+async function bukaLampiran(item){
+ if(LAMPIRAN_URL.has(item.id))return LAMPIRAN_URL.get(item.id);
+ const base=lampiranBase();if(!base)throw Error('Alamat lampiran tidak ditemukan. Buka Dokumen Persyaratan lalu coba lagi.');
+ const r=await fetch(base+'/'+item.id,{credentials:'same-origin'});if(!r.ok)throw Error('Lampiran gagal dibuka: HTTP '+r.status);
+ const bytes=new Uint8Array(await r.arrayBuffer()),head=String.fromCharCode(...bytes.slice(0,8));
+ const type=head.startsWith('%PDF-')?'application/pdf':bytes[0]===0xFF&&bytes[1]===0xD8?'image/jpeg':head.slice(1,4)==='PNG'?'image/png':'';
+ if(!type)throw Error('Lampiran bukan PDF/gambar (mungkin sesi INLINE habis). Refresh INLINE lalu coba lagi.');
+ const out={url:URL.createObjectURL(new Blob([bytes],{type})),type};LAMPIRAN_URL.set(item.id,out);return out;
+}
 async function sipaSection(point,nama,well){
  const nomor=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},target=nomor(well?.name);
  let cand=null,info='';
@@ -698,7 +723,7 @@ async function sipaSection(point,nama,well){
    const rows=(r.rows||[]).filter(w=>clean(w.tracking)!==tracking&&Number.isFinite(angkaKoord(w.lng))&&Number.isFinite(angkaKoord(w.lat)));
    const same=target==null?[]:rows.filter(w=>nomor(w.sumur)===target);
    cand=same.sort((a,b)=>b.row-a.row)[0]||null;
-   info=cand?'Koordinat SIPA diisi dari Form Data Teknis Evaluator baris '+cand.row+' ('+(clean(cand.sumur)||'sumur')+(cand.jenis?', '+cand.jenis:'')+(cand.tanggal?', evaluasi '+cand.tanggal:'')+'). Cocokkan dengan PDF SIPA Lama.':'Sumur '+(well?.name||'ini')+' belum ditemukan di Form Data Teknis Evaluator. Ketik koordinat dari PDF SIPA Lama.';
+   info=cand?'Koordinat SIPA diisi dari Form Data Teknis Evaluator baris '+cand.row+' ('+(clean(cand.sumur)||'sumur')+(clean(cand.reg)&&!/^0$/.test(clean(cand.reg))?', No. Registrasi '+clean(cand.reg):'')+(cand.jenis?', '+cand.jenis:'')+(cand.tanggal?', evaluasi '+cand.tanggal:'')+'). Cocokkan dengan PDF SIPA Lama.':'Sumur '+(well?.name||'ini')+' belum ditemukan di Form Data Teknis Evaluator. Ketik koordinat dari PDF SIPA Lama.';
   }else info='Pencarian di Form Data Teknis Evaluator gagal ('+r.message+'). Ketik koordinat dari PDF SIPA Lama.';
  }else info='Nama perusahaan belum terbaca. Ketik koordinat dari PDF SIPA Lama.';
  const sec={title:'Koordinat SIPA (Perpanjangan)',lines:[]};
@@ -720,6 +745,16 @@ async function sipaSection(point,nama,well){
   const upd=()=>{const h=hasil(ia.value,ib.value);sec.state=h;badge.className='badge '+(h==null?'mid':h.ok?'ok':'bad');badge.textContent=teks(h);};
   ia.addEventListener('input',upd);ib.addEventListener('input',upd);
   body.append(grid,badge,mk('div','line muted',info));upd();
+  // Tombol buka PDF SIPA Lama dari Dokumen Persyaratan, tampil di dalam bagian ini (bisa dibandingkan sambil mengetik).
+  const lamp=lampiranSipa(),bar=mk('div','pdfbar');
+  if(lamp){const bt=mk('button','b pdfb','📄 Lihat PDF SIPA Lama');bt.type='button';const tab=mk('button','b pdfb gh','↗ Tab baru');tab.type='button';const nm=mk('span','pdfn',lamp.title);
+   const view=mk('div','pdfv');view.hidden=true;
+   bt.onclick=async()=>{if(!view.hidden){view.hidden=true;bt.textContent='📄 Lihat PDF SIPA Lama';return;}bt.textContent='Membuka…';
+    try{const f=await bukaLampiran(lamp);view.innerHTML='';if(f.type==='application/pdf'){const fr=document.createElement('iframe');fr.src=f.url+'#view=FitH';view.append(fr);}else{const im=document.createElement('img');im.src=f.url;view.append(im);}view.hidden=false;bt.textContent='✕ Tutup PDF';view.scrollIntoView({block:'nearest',behavior:'smooth'});}
+    catch(e){bt.textContent='📄 Lihat PDF SIPA Lama';view.hidden=false;view.textContent=e.message;}};
+   tab.onclick=async()=>{try{const f=await bukaLampiran(lamp);window.open(f.url,'_blank');}catch(e){view.hidden=false;view.textContent=e.message;}};
+   bar.append(bt,tab,nm);body.append(bar,view);}
+  else{bar.append(mk('span','pdfn','Lampiran SIPA Lama tidak ditemukan di Dokumen Persyaratan halaman ini.'));body.append(bar);}
  };
  return sec;
 }
@@ -768,7 +803,7 @@ function showReport(sections,plain,fill){
  .warn{color:#b42318;font-weight:700}
  .muted{color:#667085;font-size:12.5px}
  .badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700}
- .sg{display:grid;gap:6px;margin:8px 0}.sr{display:grid;grid-template-columns:170px 1fr 1fr;gap:8px;align-items:center}.sl{font-weight:700;color:#5c4f00;font-size:13px}.sv{font:600 13.5px Consolas,monospace;background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:7px 10px}.si{font:600 13.5px Consolas,monospace;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;outline:0;min-width:0}.si:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}.line.muted{color:#667085;font-size:12.5px;margin-top:6px}
+ .sg{display:grid;gap:6px;margin:8px 0}.pdfbar{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}button.b.pdfb{padding:7px 14px;font-size:13px}button.b.pdfb.gh{background:#fff}.pdfn{font-size:12.5px;color:#667085;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pdfv{margin-top:8px;height:460px;border:1px solid #eee7a0;border-radius:10px;overflow:hidden;background:#525659;color:#fff;font-size:13px}.pdfv[hidden]{display:none}.pdfv iframe{width:100%;height:100%;border:0}.pdfv img{max-width:100%;display:block;margin:auto;background:#fff}.sr{display:grid;grid-template-columns:170px 1fr 1fr;gap:8px;align-items:center}.sl{font-weight:700;color:#5c4f00;font-size:13px}.sv{font:600 13.5px Consolas,monospace;background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:7px 10px}.si{font:600 13.5px Consolas,monospace;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;outline:0;min-width:0}.si:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}.line.muted{color:#667085;font-size:12.5px;margin-top:6px}
  .jt{margin-top:10px;overflow:auto;max-height:280px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:collapse;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
  .ok{background:#ecfdf3;color:#067647}.mid{background:#fffaeb;color:#93370d}.info{background:#eff8ff;color:#175cd3}.bad{background:#fef3f2;color:#b42318}
  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px}
@@ -1024,7 +1059,7 @@ check.onclick=async()=>{
   if(!well.imbuhan){check.textContent='Mengecek jarak sumur…';try{jarak=await jarakSection(point,pemohon,region,well);}catch(err){jarak={title:'Jarak antarsumur',badge:{tone:'mid',text:'Belum dapat dicek'},lines:[err.message]};}}
   let sipa=null;
   if(!well.imbuhan&&!well.setuju&&adviceType().type==='Perpanjangan'){check.textContent='Mengecek koordinat SIPA…';try{sipa=await sipaSection(point,pemohon,well);}catch(err){sipa={title:'Koordinat SIPA (Perpanjangan)',lines:['Belum dapat dicek: '+err.message]};}}
-  const plainAll=plain+(sipa?'\n\nKOORDINAT SIPA (PERPANJANGAN)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  Sumur | Jarak | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
+  const plainAll=plain+(sipa?'\n\nKOORDINAT SIPA (PERPANJANGAN)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  No. Registrasi | Sumur | Jarak | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
   showReport({who:pemohon,meta,subtitle:'Sumur '+(well.name||'—')+' · Bujur '+point[0]+' · Lintang '+point[1],items:[
    {title:'Lokasi proyek (OSS)',badge:{tone,text:overallShown},lines:projNote&&!well.imbuhan&&!well.setuju?[projNote]:[]},
    ...regionSections(region.summary),
