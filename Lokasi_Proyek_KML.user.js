@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.43
+// @version      1.44
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -804,7 +804,7 @@ function showReport(sections,plain,fill){
  .muted{color:#667085;font-size:12.5px}
  .badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700}
  .sg{display:grid;gap:6px;margin:8px 0}.pdfbar{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}button.b.pdfb{padding:7px 14px;font-size:13px}button.b.pdfb.gh{background:#fff}.pdfn{font-size:12.5px;color:#667085;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pdfv{margin-top:8px;height:460px;border:1px solid #eee7a0;border-radius:10px;overflow:hidden;background:#525659;color:#fff;font-size:13px}.pdfv[hidden]{display:none}.pdfv iframe{width:100%;height:100%;border:0}.pdfv img{max-width:100%;display:block;margin:auto;background:#fff}.sr{display:grid;grid-template-columns:170px 1fr 1fr;gap:8px;align-items:center}.sl{font-weight:700;color:#5c4f00;font-size:13px}.sv{font:600 13.5px Consolas,monospace;background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:7px 10px}.si{font:600 13.5px Consolas,monospace;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;outline:0;min-width:0}.si:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}.line.muted{color:#667085;font-size:12.5px;margin-top:6px}
- .jt{margin-top:10px;overflow:auto;max-height:280px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:collapse;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
+ .jt{margin-top:10px;overflow:auto;max-height:280px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:separate!important;border-spacing:0;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0;overflow:visible!important}.jt th{box-shadow:inset 0 -1px 0 #eee7a0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
  .ok{background:#ecfdf3;color:#067647}.mid{background:#fffaeb;color:#93370d}.info{background:#eff8ff;color:#175cd3}.bad{background:#fef3f2;color:#b42318}
  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px}
  .card{border:1px solid #e3d64a;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,#fffbd1,#fff);transition:transform .18s cubic-bezier(.2,.9,.3,1.3),box-shadow .18s}
