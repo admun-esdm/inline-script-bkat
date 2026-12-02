@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.14
+// @version      3.15
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -1226,7 +1226,7 @@ async function dewRun(){
   const bad=[];if(Math.abs(Number(w.lng.replace(',','.')))>180)bad.push('Longitude '+w.lng);if(Math.abs(Number(w.lat.replace(',','.')))>90)bad.push('Latitude '+w.lat);if(w.debit<0)bad.push('Debit '+w.debit);
   if(bad.length)throw Error('Data sumur '+w.sumur+' tidak valid: '+bad.join(', ')+'. Periksa tabel sumur Dewatering.');
  }
- const selected=await dewChooseTargetRow();if(selected===null)return;data.targetRow=selected.row;data.metode=selected.metode;data.pompa=selected.pompa;data.keterangan=selected.keterangan;
+ const selected=await dewChooseTargetRow(tracking);if(selected===null)return;data.targetRow=selected.row;data.metode=selected.metode;data.pompa=selected.pompa;data.keterangan=selected.keterangan;
  if(!await AIRA_MODAL.ask('Kirim Dewatering ke baris '+data.targetRow+'–'+(data.targetRow+rows.length-1)+'?\n'+data.nama+' | Tracking: '+tracking+'\n'+rows.length+' sumur | Masa berlaku evaluator: '+data.masa+' bulan\nMetode: '+data.metode+'\nPompa: '+data.pompa+'\nData teknis dan masa berlaku diambil dari form yang sudah tersimpan.\n'+(dewNotes.length?'Disesuaikan otomatis:\n- '+dewNotes.join('\n- ')+'\n':'')+(!data.metode||!data.pompa?'Metode/pompa yang tidak tersedia di form tetap diisi manual.':'')))return;
  if(!WEB_APP_URL.startsWith('https://script.google.com/macros/s/')||TOKEN==='ISI_TOKEN_DI_SINI')throw Error('URL/token belum diatur. Klik ikon Tampermonkey → Pengaturan INLINE.');
  const result=await dewRequest(WEB_APP_URL,'POST',{token:TOKEN,action:'dewatering',data});let saved;try{saved=JSON.parse(result);}catch{throw Error('Respons Google belum terkonfirmasi. Cek Sheets Dewatering sebelum mengirim ulang.');}if(!saved.ok)throw Error(saved.message||'Pengiriman ditolak.');await AIRA_MODAL.done(saved.message,{source:'Data Lengkap Dewatering'});
@@ -1252,11 +1252,15 @@ async function dewLoadWells(tableUrl){
  if(unique.length!==total)throw Error('Daftar sumur belum lengkap ('+unique.length+' dari '+total+' sumur terbaca); pengiriman dihentikan. Kirim screenshot pesan ini ke pengelola.');
  return unique;
 }
-function dewChooseTargetRow(){
+function dewChooseTargetRow(tracking){
+ // Isian dari tombol "Cek Dokumen Teknis Dewatering" (disimpan di PC ini per nomor tracking).
+ let pre={};try{pre=JSON.parse(window.localStorage.getItem('aira-dew-'+tracking)||'{}')||{};}catch{}
  return new Promise(resolve=>{
   const dialog=airaDialog();
   dialog.style.cssText='width:min(600px,calc(100vw - 40px));max-height:85vh;overflow:auto;box-sizing:border-box;border:0;border-radius:12px;padding:24px;background:white;color:#24344a;font:14px/1.5 Arial,sans-serif;box-shadow:0 16px 60px #0005';
   dialog.innerHTML=`<form novalidate><h2 style="margin:0 0 16px;font-size:20px">Silakan masukkan nomor baris awal</h2><label for="inline-target-row">Nomor baris pada Google Sheets</label><input id="inline-target-row" type="text" inputmode="numeric" autocomplete="off" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 14px;padding:10px;border:1px solid #9caabc;border-radius:6px;font:inherit" autofocus><label for="inline-dew-method">Metode Dewatering</label><textarea id="inline-dew-method" required rows="3" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 14px;padding:10px;font:inherit"></textarea><label for="inline-dew-pump">Jenis dan Kapasitas Pompa (sertakan satuan)</label><textarea id="inline-dew-pump" required rows="2" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 14px;padding:10px;font:inherit"></textarea><label for="inline-dew-purpose">Keterangan/Peruntukan</label><textarea id="inline-dew-purpose" required rows="3" style="display:block;width:100%;box-sizing:border-box;margin:6px 0 14px;padding:10px;font:inherit"></textarea><ul style="margin:0;padding-left:20px"><li style="margin-bottom:10px">Sebelum mengirimkan Data Permohonan Dewatering ke Form Data Dewatering, silakan masukkan nama evaluator secara manual terlebih dahulu pada Sheets Dewatering sebagai informasi bahwa baris tersebut akan digunakan oleh evaluator untuk pengisian informasi permohonan.</li><li style="margin-bottom:10px">Pastikan nomor baris yang digunakan adalah <strong>nomor baris pada Google Sheets</strong>, bukan nomor baris pada kolom &quot;No&quot;.</li><li>Pastikan nomor baris yang dimasukkan telah sesuai dengan tujuan baris pada Form Data Dewatering, kesalahan pengisian nomor baris dapat menyebabkan tumpang tindih dengan data yang telah terisi oleh evaluator lain.</li></ul><p role="alert" style="color:#b42318;margin:12px 0" hidden></p><div style="display:flex;justify-content:flex-end;gap:10px;margin-top:18px"><button type="button" style="padding:9px 18px">Batal</button><button type="submit" style="padding:9px 18px;background:#244b8c;color:white;border:0;border-radius:6px">Lanjutkan</button></div></form>`;
+  for(const [id,k] of [['inline-dew-method','metode'],['inline-dew-pump','pompa'],['inline-dew-purpose','keterangan']]){const el=dialog.querySelector('#'+id);if(el&&typeof pre[k]==='string'&&pre[k])el.value=pre[k];}
+  if(pre.metode||pre.pompa||pre.keterangan){const h=dialog.querySelector('h2');const n=document.createElement('p');n.style.cssText='margin:-8px 0 14px;padding:8px 10px;border-radius:8px;background:#ecfdf3;color:#067647;font-size:13px';n.textContent='Metode, pompa, dan keterangan diisi dari Cek Dokumen Teknis Dewatering. Periksa lalu ubah bila perlu.';h.after(n);}
   const input=dialog.querySelector('input'),error=dialog.querySelector('[role="alert"]');
   const finish=value=>{dialog.close();dialog.remove();resolve(value);};
   dialog.querySelector('[type="button"]').onclick=()=>finish(null);

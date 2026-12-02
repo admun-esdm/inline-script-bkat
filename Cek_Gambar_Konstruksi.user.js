@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.5.1
-// @description  Pop up gambar konstruksi + isian data teknis, lalu isi otomatis ke Data Teknis Input Evaluator INLINE
+// @version      1.6.0
+// @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://formgen-perizinan.esdm.go.id/FormgenInline/*
@@ -261,10 +261,30 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   t=t.replace(/[–—]/g,'-').replace(/\s+/g,'').replace(/(m\.?bmt|meter|inchi|inch|hp|m)$/,'').replace(/;/g,',');
   const n=parseNum(t);return n!==null?String(n):t;
  }
+ // Dewatering: data pemohon (metode, pompa, keterangan) + daftar sumur dari tabel DataTables (diambil utuh, semua halaman).
+ const dewText=h=>{const d=new DOMParser().parseFromString(String(h??''),'text/html');d.querySelectorAll('a,button,script,style').forEach(x=>x.remove());return clean(d.body.textContent);};
+ function dewLabel(l){for(const tr of document.querySelectorAll('tr')){const c=[...tr.children].filter(x=>x.tagName==='TD');if(c.length!==2||clean(c[0].textContent).replace(/\*\)/g,'').trim()!==l)continue;const el=c[1].querySelector('input:not([type=hidden]),textarea,select');if(el)return valueOf(el);return dewText(c[1].innerHTML);}return '';}
+ async function dewRead(){
+  if(!document.querySelector('#formColumnar_1526'))throw Error('Form Dewatering tidak ditemukan. Buka bagian Data Permohonan Dewatering, lalu coba lagi.');
+  const src=[...document.scripts].map(x=>x.textContent).find(x=>x.includes('JsonAjaxLoadTabularDewatering.jsp'));
+  const path=src?.match(/url\s*:\s*['"]([^'"]*JsonAjaxLoadTabularDewatering\.jsp[^'"]*)['"]/i)?.[1];if(!path)throw Error('Alamat daftar sumur Dewatering tidak terbaca.');
+  const base=new URL(path,location.href);if(base.origin!==location.origin)throw Error('Sumber tabel sumur tidak sesuai.');
+  const get=async(start,length)=>{const u=new URL(base.href);if(length!==undefined)for(const [k,v] of Object.entries({draw:1,start,length,iDisplayStart:start,iDisplayLength:length}))u.searchParams.set(k,String(v));
+   const r=await fetch(u.href,{credentials:'same-origin'});if(!r.ok)throw Error('Daftar sumur gagal dimuat: HTTP '+r.status);let j;try{j=JSON.parse(await r.text());}catch{throw Error('Daftar sumur bukan JSON. Refresh INLINE lalu coba lagi.');}
+   const rows=Array.isArray(j)?j:(j.data||j.aaData);if(!Array.isArray(rows))throw Error('Daftar sumur tidak terbaca.');
+   const total=Array.isArray(j)?rows.length:Number(j.recordsTotal??j.iTotalRecords??j.recordsFiltered??rows.length);return {rows,total:Number.isFinite(total)?total:rows.length};};
+  const first=await get();let rows=first.rows;
+  if(first.total>rows.length){const all=await get(0,first.total);rows=all.rows;const size=Math.max(rows.length,1);for(let st=rows.length;st<first.total&&st<5000;st+=size){const part=await get(st,size);if(!part.rows.length)break;rows=rows.concat(part.rows);}}
+  rows=[...new Map(rows.map(w=>[JSON.stringify(w),w])).values()];
+  const pick=(w,re)=>{const k=Object.keys(w).find(k=>re.test(k));return k?dewText(w[k]):'';};
+  return {nama:dewLabel('Nama Pemohon'),metode:dewLabel('Metode Dewatering'),pompa:dewLabel('Jenis dan Kapasitas Pompa'),keterangan:dewLabel('Keterangan'),total:first.total,
+   wells:rows.map(w=>({sumur:pick(w,/^Sumur Bor\/Gali/i),x:pick(w,/^Longitude/i),y:pick(w,/^Latitude/i),kedalaman:pick(w,/^Kedalaman Sumur/i),pompa:pick(w,/^Kedalaman Pompa/i),debit:pick(w,/^Debit/i)}))};
+ }
  window.addEventListener('message',e=>{
   if(e.origin!=='https://ngantor.esdm.go.id'||e.source!==window.parent||e.data?.kind!==KIND_REQ)return;
   const reply=data=>window.parent.postMessage({kind:KIND_RES,nonce:e.data.nonce,...data},e.origin);
   try{
+   if(e.data.mode==='dew'){dewRead().then(r=>reply({result:r}),err=>reply({error:err.message}));return;}
    const p=plan();
    if(e.data.mode==='read'){
     reply({result:{kind:p.kind,nama:p.nama,coord:p.coord,fields:p.fields.map(f=>f.missing?{key:f.key,missing:true}:{key:f.key,label:f.label,current:f.current,selCur:f.select&&!empty(valueOf(f.el))?valueOf(f.el):'',select:f.select,pemohon:f.pemohon,options:f.options,num:/^__/.test(f.el.name||'')||/^-?\d{1,3}(\.\d{3})*,\d+$/.test(f.current)})}});
@@ -301,7 +321,7 @@ const jenisIzin=()=>labeled('Jenis Izin');
 const isDewatering=()=>/dewatering/i.test(jenisIzin());
 const isPerpanjangan=()=>/perpanjangan/i.test(jenisIzin());
 function ask(mode,extra={}){
- const iframe=document.querySelector('#fgenFormIframe');
+ const iframe=document.querySelector('#fgenFormIframe')||document.querySelector('iframe.fgenIframe');
  if(!iframe)return Promise.reject(Error('Data Teknis belum terbuka. Buka bagian Data Permohonan yang memuat Data Teknis evaluator, lalu coba lagi.'));
  const origin=new URL(iframe.src,location.href).origin;
  if(origin!=='https://formgen-perizinan.esdm.go.id')return Promise.reject(Error('Alamat iframe tidak dikenali.'));
@@ -565,6 +585,109 @@ async function openPopup(btn,opts={}){
  }
 }
 
+// ---------------------------------------------------------------------------------
+// Cek Dokumen Teknis Dewatering: dokumen teknis (lampiran) di kiri; di kanan daftar koordinat sumur
+// yang diinput pemohon (dicek manual, toleransi 10 m) + isian Metode, Pompa, Keterangan/Peruntukan.
+// Isian disimpan di PC ini per nomor tracking dan dipakai otomatis oleh "Data Lengkap Dewatering".
+// ---------------------------------------------------------------------------------
+const DEW_SOURCE='Cek Dokumen Teknis Dewatering',DEW_TOL=10;
+const DEW_CSS=`.bd.dw{grid-template-columns:minmax(0,1fr) minmax(560px,720px)}
+.dwt{border:1px solid #eaecf0;border-radius:12px;overflow:auto;max-height:46vh}.dwt table{width:100%;border-collapse:collapse;font-size:13px}
+.dwt th{position:sticky;top:0;background:#fcfcfd;text-align:left;font-size:11.5px;color:#667085;font-weight:700;padding:7px 8px;border-bottom:1px solid #eaecf0;white-space:nowrap}
+.dwt td{padding:7px 7px;border-bottom:1px solid #f2f4f7;vertical-align:top;white-space:nowrap}.dwt td.c{font:600 12.5px Consolas,"Segoe UI",monospace;user-select:all}
+.dwt tr.ok td{background:#ecfdf3}.dwt tr.no td{background:#fef3f2}.dwt .w{display:block;white-space:normal;min-width:170px;font:600 11.5px "Segoe UI",Arial;color:#B54708;margin-top:2px}
+.mk{display:flex;gap:4px}.mk button{all:unset;cursor:pointer;width:26px;height:24px;border-radius:6px;border:1px solid #d0d5dd;display:grid;place-items:center;font-weight:800;font-size:12px;background:#fff;color:#98a2b3}
+.mk button.on[data-v="ok"]{background:#12B76A;border-color:#12B76A;color:#fff}.mk button.on[data-v="no"]{background:#F04438;border-color:#F04438;color:#fff}
+.dws{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;color:#475467}.dws b{color:#101828}.dws .sp{flex:1}
+.dwt a{color:#175CD3;font-weight:700;text-decoration:none}`;
+const dewKey=t=>'aira-dew-'+(t||location.pathname);
+function dewCheck(w){
+ const warn=[],num=v=>{const t=clean(v).replace(',','.');return /^-?\d+(\.\d+)?$/.test(t)?Number(t):null;};
+ const x=num(w.x),y=num(w.y);
+ if(x===null||y===null)warn.push('koordinat bukan angka desimal');
+ else{if(Math.abs(y)>90&&Math.abs(x)<=90)warn.push('Longitude/Latitude tertukar');else if(Math.abs(x)>180||Math.abs(y)>90)warn.push('koordinat di luar rentang');
+  if(!/^-?\d{1,3}\.\d{4,}$/.test(clean(w.x))||!/^-?\d{1,3}\.\d{4,}$/.test(clean(w.y)))warn.push('penulisan tidak standar (decimal degree, min. 4 desimal)');}
+ if([w.kedalaman,w.pompa].some(v=>(num(v)??0)<0))warn.push('kedalaman bertanda minus');
+ const ok=x!==null&&y!==null&&!warn.includes('Longitude/Latitude tertukar');
+ const lat=warn.includes('Longitude/Latitude tertukar')?x:y,lng=warn.includes('Longitude/Latitude tertukar')?y:x;
+ return {warn,maps:x!==null&&y!==null?'https://www.google.com/maps?q='+lat+','+lng:'',ok};
+}
+let dewOpen=false;
+async function openDew(btn){
+ if(dewOpen)return;
+ if(!isDewatering()){await AIRA_MODAL.alert('Tombol ini khusus permohonan Dewatering.',{title:'Tidak tersedia',tone:'info',source:DEW_SOURCE});return;}
+ btn.disabled=true;const old=btn.textContent;btn.textContent='Membuka…';
+ let data;
+ try{data=await ask('dew');}catch(e){await AIRA_MODAL.error(e.message,{title:'Data Dewatering belum terbaca',source:DEW_SOURCE});return;}
+ finally{btn.disabled=false;btn.textContent=old;}
+ dewOpen=true;
+ const tracking=labeled('Nomor Tracking'),key=dewKey(tracking);
+ let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}');}catch{}
+ const marks=Object.assign({},saved.cek||{});
+ const host=document.createElement('div');document.body.append(host);const root=host.attachShadow({mode:'open'});
+ const sub=[data.nama,tracking?'Tracking '+tracking:'',clean(jenisIzin())].filter(Boolean).map(esc).join(' · ');
+ const wells=data.wells.map(w=>({...w,chk:dewCheck(w)}));
+ const rowHtml=(w,i)=>`<tr data-i="${i}" class="${marks[w.sumur]||''}"><td><div class="mk"><button type="button" data-v="ok" title="Sesuai dokumen teknis (≤${DEW_TOL} m)">✓</button><button type="button" data-v="no" title="Tidak sesuai">✗</button></div></td><td><b>${esc(w.sumur)}</b>${w.chk.warn.length?`<span class="w">⚠ ${esc(w.chk.warn.join('; '))}</span>`:''}</td><td class="c">${esc(w.x)}</td><td class="c">${esc(w.y)}</td><td>${esc(w.kedalaman)}</td><td>${esc(w.pompa)}</td><td>${esc(w.debit)}</td><td>${w.chk.maps?`<a href="${w.chk.maps}" target="_blank" rel="noopener" title="Buka di Google Maps">↗</a>`:''}</td></tr>`;
+ const field=(k,label,rows,pem)=>`<label class="f" data-f="${k}"><span class="l">${label}</span><span class="in"><textarea data-k="${k}" rows="${rows}">${esc(saved[k]??'')}</textarea></span><em class="pm">Pemohon: ${pem?esc(pem)+` <a class="use" data-use="${k}">pakai</a>`:'(kosong)'}</em></label>`;
+ const form=`<div class="tip"><b>Koordinat sumur dewatering yang diinput pemohon (${wells.length}${data.total>wells.length?' dari '+data.total:''} sumur).</b> Cocokkan satu per satu dengan dokumen teknis di kiri. Toleransi selisih maks. <b>${DEW_TOL} m</b>; tandai ✓ sesuai atau ✗ tidak sesuai.</div>
+  <div class="dwt"><table><thead><tr><th>Cek</th><th>Sumur</th><th>Bujur (X)</th><th>Lintang (Y)</th><th>Kedalaman<br>sumur (m)</th><th>Kedalaman<br>pompa (m)</th><th>Debit<br>(m³/hari)</th><th></th></tr></thead><tbody>${wells.map(rowHtml).join('')||'<tr><td colspan="8">Daftar sumur kosong.</td></tr>'}</tbody></table></div>
+  <div class="dws"><span class="sum"></span><span class="sp"></span><button type="button" class="cbtn" data-a="allok">Tandai semua sesuai</button><button type="button" class="cbtn" data-a="copy">Salin daftar koordinat</button></div>
+  ${field('metode','Metode Dewatering',3,data.metode)}${field('pompa','Jenis dan Kapasitas Pompa (sertakan satuan)',2,data.pompa)}${field('keterangan','Keterangan/Peruntukan',3,data.keterangan)}`;
+ const evd=document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan');
+ root.innerHTML=`<style>${CSS}${DEW_CSS}</style><div class="back"><div class="m" role="dialog" aria-label="${DEW_SOURCE}">
+  <div class="hd"><img src="${LOGO}" alt="Kementerian ESDM"><div><h2>${DEW_SOURCE}</h2><div class="sub">${sub}</div></div><button class="x" title="Tutup" data-a="close">✕</button></div>
+  <div class="bd dw"><div class="vw"><div class="tb"><button class="sel" data-a="pick">📄 Pilih dokumen…</button><span class="sp"></span><button data-a="tab" title="Buka dokumen di tab baru">↗ Tab baru</button></div>
+   <div class="cv"><div class="msg">Memuat daftar lampiran…</div></div><div class="dd" hidden></div></div>
+   <div class="fm">${form}</div></div>
+  <div class="ft">${evd?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn p" data-a="save">Simpan untuk Data Lengkap Dewatering</button></div>
+ </div></div>`;
+ const $=q=>root.querySelector(q),$$=q=>[...root.querySelectorAll(q)];
+ const close=()=>{if(!dewOpen)return;dewOpen=false;document.removeEventListener('keydown',onKey,true);$('.back')?.classList.add('out');setTimeout(()=>host.remove(),190);};
+ const onKey=e=>{if(e.key==='Escape'&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
+ document.addEventListener('keydown',onKey,true);
+ const values=()=>Object.fromEntries($$('[data-k]').map(el=>[el.dataset.k,el.value.trim()]));
+ function refresh(){
+  for(const tr of $$('tbody tr[data-i]')){const w=wells[tr.dataset.i],m=marks[w.sumur]||'';tr.className=m;tr.querySelectorAll('.mk button').forEach(b=>b.classList.toggle('on',b.dataset.v===m));}
+  const ok=wells.filter(w=>marks[w.sumur]==='ok').length,no=wells.filter(w=>marks[w.sumur]==='no').length,rest=wells.length-ok-no,warn=wells.filter(w=>w.chk.warn.length).length;
+  $('.sum').innerHTML=`Sesuai <b>${ok}</b> · Tidak sesuai <b>${no}</b> · Belum dicek <b>${rest}</b>`;
+  const v=values(),done=['metode','pompa','keterangan'].filter(k=>v[k]).length;
+  $('.nt').innerHTML=`Isian ${done}/3`+(warn?` · <b>⚠ ${warn} sumur perlu diperhatikan</b>`:'')+(rest?` · ${rest} sumur belum dicek`:'');
+ }
+ refresh();root.addEventListener('input',refresh);
+ const store=()=>{try{localStorage.setItem(key,JSON.stringify({...values(),cek:marks,t:Date.now()}));}catch{}};
+ root.addEventListener('click',async e=>{
+  const mk=e.target.closest('.mk button');if(mk){const w=wells[mk.closest('tr').dataset.i];marks[w.sumur]=marks[w.sumur]===mk.dataset.v?'':mk.dataset.v;refresh();return;}
+  const u=e.target.closest('[data-use]');if(u){e.preventDefault();$(`[data-k="${u.dataset.use}"]`).value=data[u.dataset.use]||'';refresh();return;}
+  const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
+  if(a==='close')close();
+  if(a==='allok'){wells.forEach(w=>marks[w.sumur]='ok');refresh();}
+  if(a==='copy'){const t=['Sumur\tBujur (X)\tLintang (Y)',...wells.map(w=>w.sumur+'\t'+w.x+'\t'+w.y)].join('\n');try{await navigator.clipboard.writeText(t);const b=e.target.closest('button');b.textContent='Tersalin ✓';setTimeout(()=>b.textContent='Salin daftar koordinat',1500);}catch{}}
+  if(a==='save'){const v=values();const miss=[['metode','Metode Dewatering'],['pompa','Jenis dan Kapasitas Pompa'],['keterangan','Keterangan/Peruntukan']].filter(([k])=>!v[k]).map(x=>x[1]);store();
+   const b=e.target.closest('button');b.textContent='Tersimpan ✓';setTimeout(()=>{if(b.isConnected)b.textContent='Simpan untuk Data Lengkap Dewatering';},1500);
+   if(miss.length)await AIRA_MODAL.alert(miss.join(', ')+' belum diisi. Isian lain tetap tersimpan dan bisa dilengkapi nanti di sini atau saat Data Lengkap Dewatering.',{title:'Tersimpan sebagian',tone:'info',source:DEW_SOURCE});}
+  if(a==='eval'){store();const no=wells.filter(w=>marks[w.sumur]==='no'),rest=wells.filter(w=>!marks[w.sumur]);
+   const text=no.length?'Koordinat sumur dewatering '+no.map(w=>w.sumur).join(', ')+' tidak sesuai dengan dokumen teknis (selisih lebih dari '+DEW_TOL+' m). Mohon koordinat disesuaikan.':'Koordinat '+wells.length+' sumur dewatering sesuai dengan dokumen teknis (toleransi '+DEW_TOL+' m).';
+   window.postMessage({kind:'AIRA_EVAL_OPEN',source:DEW_SOURCE,docId:current?.id||'',prefer:'teknis|dewatering|koordinat',back:'← Kembali ke cek dokumen',suggest:{label:no.length?'Pakai: koordinat tidak sesuai':rest.length?'Pakai: koordinat sesuai ('+rest.length+' sumur belum dicek)':'Pakai: koordinat sesuai',text,status:no.length?'Tolak':'Setuju'}},location.origin);}
+  if(a==='pick'){if(list.length){renderList();dd.hidden=!dd.hidden;}}
+  if(a==='tab'&&current){try{const f=await loadFile(current);window.open(f.url,'_blank');}catch(err){AIRA_MODAL.error(err.message,{source:DEW_SOURCE});}}
+ });
+ // Penampil dokumen (sama seperti Cek Gambar Konstruksi)
+ const list=listAttachments(),rec=list.find(x=>/dokumen\s+teknis|teknis\s+dewatering/i.test(x.title))||list.find(x=>/teknis/i.test(x.title))||list.find(x=>/dewatering|koordinat|layout|denah/i.test(x.title))||null;
+ let current=null;const cv=$('.cv'),dd=$('.dd');
+ function renderList(){const rest=list.filter(x=>x!==rec);const item=x=>`<div class="di${current===x?' on':''}" data-id="${x.id}"><span class="ic">${String(x.no).padStart(2,'0')}</span><div><b>${esc(x.title)}</b></div>${current===x?'<span class="ck">✓</span>':''}</div>`;
+  dd.innerHTML=`<div class="ddh">Pilih dokumen teknis</div>${rec?`<div class="dg">Disarankan</div>${item(rec)}`:''}<div class="dg">${rec?'Lampiran lain':'Semua lampiran'}</div>${rest.map(item).join('')||'<div class="ddf">Tidak ada lampiran lain.</div>'}<div class="ddf">Hanya untuk melihat; pilihan tidak mengubah lampiran di INLINE.</div>`;}
+ async function show(x){current=x;dd.hidden=true;$('[data-a="pick"]').textContent='📄 '+String(x.no).padStart(2,'0')+' · '+x.title+' ▾';cv.innerHTML='<div class="msg"><div><div class="spin"></div>Membuka lampiran…</div></div>';
+  try{const f=await loadFile(x);if(current!==x)return;if(f.type==='application/pdf')cv.innerHTML=`<iframe src="${f.url}#view=FitH" title="${esc(x.title)}"></iframe>`;else{cv.innerHTML=`<div class="img"><img src="${f.url}" alt="${esc(x.title)}"></div>`;const im=cv.querySelector('img');im.onclick=()=>im.classList.toggle('z');}}
+  catch(err){if(current===x)cv.innerHTML=`<div class="msg">${esc(err.message)}</div>`;}}
+ if(!list.length)cv.innerHTML='<div class="msg">Daftar lampiran tidak ditemukan di halaman ini.<br>Buka bagian Dokumen Persyaratan, lalu buka lagi tombol ini.</div>';
+ else{renderList();show(rec||list[0]);if(!rec)setTimeout(()=>{renderList();dd.hidden=false;},300);}
+ dd.addEventListener('click',e=>{const d=e.target.closest('.di');if(!d)return;const x=list.find(y=>y.id===d.dataset.id);if(x){show(x);renderList();}});
+ root.addEventListener('click',e=>{if(!dd.hidden&&!e.target.closest('.dd')&&!e.target.closest('[data-a="pick"]'))dd.hidden=true;},true);
+}
+const dewButton=document.createElement('button');dewButton.type='button';dewButton.textContent='Cek Dokumen Teknis Dewatering';
+dewButton.style.cssText='position:fixed;right:25px;bottom:490px;z-index:99999;background:#0f6e8c;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer;display:none';
+document.body.append(dewButton);dewButton.onclick=()=>openDew(dewButton);
+
 // Tombol (diatur ke grup Evaluasi oleh Panel AIRA)
 const button=document.createElement('button');button.type='button';button.textContent='Cek Gambar Konstruksi';
 button.style.cssText='position:fixed;right:25px;bottom:440px;z-index:99999;background:#0f6e8c;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';
@@ -578,5 +701,5 @@ window.addEventListener('message',e=>{
  openPopup(button,{docId:/^\d+$/.test(String(e.data.docId||''))?String(e.data.docId):'',notify:true}).then(()=>{if(!open)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);});
 });
 // Sembunyikan untuk Dewatering (Jenis Izin dibaca setelah halaman selesai dimuat).
-const vis=()=>{button.style.display=isDewatering()?'none':'';};vis();setTimeout(vis,1500);setTimeout(vis,4000);
+const vis=()=>{const d=isDewatering();button.style.display=d?'none':'';dewButton.style.display=d?'':'none';};vis();setTimeout(vis,1500);setTimeout(vis,4000);
 })();
