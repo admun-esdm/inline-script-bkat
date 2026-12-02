@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.3
+// @version      1.6.4
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -479,21 +479,23 @@ async function openPopup(btn,opts={}){
   <div class="cb"><button type="button" class="cbtn" data-a="ccopy">Salin koordinat</button><button type="button" class="cbtn" data-a="cmaps">Buka di Google Maps ↗</button></div>
   ${fl||fg?'':'<div class="na" style="padding:6px 10px">Hanya untuk dicek; koordinat pada form ini diisi melalui peta INLINE.</div>'}</div>`;
  }}
- for(const r of LAYOUT[data.kind]){
+ if(opts.coordOnly)form+=`<div class="tip">Cocokkan angka <b>Lat/Long</b> pada cap foto geotagging di kiri dengan koordinat isian INLINE. Ubah bila perlu; perubahan langsung diisikan ke form evaluator INLINE.</div>`;
+ for(const r of (opts.coordOnly?[]:LAYOUT[data.kind])){
   form+=r.length>1?`<div class="row ${r.length===2?'c2':'c3'}">${r.map(x=>fieldHtml(x)).join('')}</div>`:fieldHtml(r[0]);
   if(r.some(x=>x[3]?.tip))form+=`<div class="tip"><b>Catatan penulisan akuifer di INLINE:</b> <b>#lt#</b> = &lt; · <b>#gt#</b> = &gt; · <b>#le#</b> = ≤ · <b>#ge#</b> = ≥<br>Contoh: <b>#gt# 60</b> tampil “&gt; 60” · <b>#ge# 40</b> tampil “≥ 40”.<div class="chips">${['#lt#','#gt#','#le#','#ge#'].map(c=>`<button type="button" data-ins="${c}">${c}</button>`).join('')}<em>klik untuk menyisipkan ke isian akuifer</em></div></div>`;
  }
- if(NOTE[data.kind])form+=`<div class="na">${NOTE[data.kind]}</div>`;
+ if(NOTE[data.kind]&&!opts.coordOnly)form+=`<div class="na">${NOTE[data.kind]}</div>`;
  root.innerHTML=`<style>${CSS}</style><div class="back"><div class="m" role="dialog" aria-label="Cek Gambar Konstruksi">
-  <div class="hd"><img src="${LOGO}" alt="Kementerian ESDM"><div><h2>Cek Gambar Konstruksi</h2><div class="sub">${sub}</div></div><button class="x" title="Tutup" data-a="close">✕</button></div>
+  <div class="hd"><img src="${LOGO}" alt="Kementerian ESDM"><div><h2>${opts.coordOnly?'Cocokkan Koordinat dengan Foto Geotagging':'Cek Gambar Konstruksi'}</h2><div class="sub">${sub}</div></div><button class="x" title="Tutup" data-a="close">✕</button></div>
   <div class="bd"><div class="vw"><div class="tb"><button class="sel" data-a="pick">📄 Pilih dokumen…</button><span class="sp"></span><button data-a="tab" title="Buka dokumen di tab baru">↗ Tab baru</button></div>
    <div class="cv"><div class="msg">Memuat daftar lampiran…</div></div>
    <div class="dd" hidden></div></div>
    <div class="fm">${form}</div></div>
-  <div class="ft">${document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan')?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span><button class="btn gh" data-a="close">Batal</button><button class="btn" data-a="draft">Simpan draf</button><button class="btn p" data-a="fill">Isi ke Data Teknis INLINE →</button></div>
+  <div class="ft">${document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan')?'<button class="btn ev" data-a="eval" title="Catat evaluasi dokumen ke INLINE tanpa keluar">📝 Evaluasi dokumen</button>':''}<span class="nt"></span>${opts.coordOnly?'<button class="btn p" data-a="close">Selesai</button>':'<button class="btn gh" data-a="close">Batal</button><button class="btn" data-a="draft">Simpan draf</button><button class="btn p" data-a="fill">Isi ke Data Teknis INLINE →</button>'}</div>
  </div></div>`;
  const $=s=>root.querySelector(s),$$=s=>[...root.querySelectorAll(s)];
- const close=()=>{if(!open)return;open=false;document.removeEventListener('keydown',onKey,true);root.querySelector('.back')?.classList.add('out');setTimeout(()=>host.remove(),190);if(opts.notify)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);};
+ if(opts.coordOnly)$('.back').style.zIndex='2147483647'; // tampil di atas pop up Cek Lokasi Sumur
+ const close=()=>{if(!open)return;open=false;document.removeEventListener('keydown',onKey,true);root.querySelector('.back')?.classList.add('out');setTimeout(()=>host.remove(),190);if(opts.notify){const c={};for(const k of ['lat','lng']){const el=root.querySelector(`[data-k="${k}"]`)||root.querySelector(`[data-ck="${k}"]`);if(el)c[k]=clean(el.value);}window.postMessage({kind:'AIRA_KGK_CLOSED',coord:c},location.origin);}};
  const onKey=e=>{if(e.key==='Escape'&&!$('.ov')&&!document.querySelector('[data-aira-eval]')){e.stopPropagation();close();}};
  document.addEventListener('keydown',onKey,true);
  const values=()=>Object.fromEntries($$('[data-k]').filter(el=>!el.disabled).map(el=>[el.dataset.k,clean(el.value)]));
@@ -525,7 +527,9 @@ async function openPopup(btn,opts={}){
   const n=syncNote(),ok=x=>/^-?\d{1,3}\.\d+$/.test(x||'');
   if((v.lat&&!ok(v.lat))||(v.lng&&!ok(v.lng))||Math.abs(+v.lat)>90||Math.abs(+v.lng)>180){n.style.color='#B54708';n.textContent='Belum diisi ke INLINE: koordinat belum lengkap/valid.';return;}
   n.style.color='#667085';n.textContent='Mengisi ke form INLINE…';
-  try{const r=await ask('apply',{values:v});n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui (simpan seperti biasa).';}
+  try{const r=await ask('apply',{values:v});n.style.color='#067647';n.textContent=r.failed?.length?'⚠ Perlu diisi manual: '+r.failed.join(', '):'✓ Latitude & Longitude di form evaluator INLINE sudah diperbarui.';
+   if(!r.failed?.length&&(r.filled||[]).length){let w=$('[data-sv]');if(!w){w=document.createElement('div');w.dataset.sv='';w.className='cw';w.innerHTML='💾 <b>Belum tersimpan di INLINE.</b> Setelah menutup pop up ini, klik <b>Simpan</b> pada form Data Teknis evaluator.';n.after(w);}
+    const fb=$('.ft .btn.p[data-a="close"]');if(fb)fb.textContent='Selesai — lalu Simpan form INLINE';}}
   catch(err){n.style.color='#B42318';n.textContent='Gagal mengisi ke INLINE: '+err.message;}};
  root.addEventListener('input',e=>{if(e.target.classList?.contains('cin')){coordWarn();if(e.target.dataset.k){clearTimeout(syncT);syncT=setTimeout(syncCoord,700);}}});coordWarn();
  root.addEventListener('click',e=>{const u=e.target.closest('[data-use]');if(u&&(u.dataset.use==='lat'||u.dataset.use==='lng')){clearTimeout(syncT);syncT=setTimeout(syncCoord,100);}});
@@ -542,12 +546,12 @@ async function openPopup(btn,opts={}){
   el.value=el.value.slice(0,s)+code+el.value.slice(t).replace(/^\s+/,'');el.focus();el.setSelectionRange(s+code.length,s+code.length);refresh();
  });
  // Penampil dokumen
- const list=listAttachments(),rec=suggest(list);let current=null;
+ const list=listAttachments(),rec=opts.coordOnly?(list.find(x=>/geotag/i.test(x.title))||list.find(x=>/foto|dokumentasi/i.test(x.title))||suggest(list)):suggest(list);let current=null;
  const cv=$('.cv'),dd=$('.dd');
  function renderList(){
   const rest=list.filter(x=>x!==rec);
   const item=x=>`<div class="di${current===x?' on':''}" data-id="${x.id}"><span class="ic">${String(x.no).padStart(2,'0')}</span><div><b>${esc(x.title)}</b></div>${current===x?'<span class="ck">✓</span>':''}</div>`;
-  dd.innerHTML=`<div class="ddh">Pilih dokumen gambar konstruksi</div>${rec?`<div class="dg">Disarankan · ${isPerpanjangan()?'Laporan Teknis':'persyaratan gambar konstruksi'}</div>${item(rec)}`:''}<div class="dg">${rec?'Lampiran lain':'Semua lampiran'}</div>${rest.map(item).join('')||'<div class="ddf">Tidak ada lampiran lain.</div>'}<div class="ddf">Hanya untuk melihat; pilihan tidak mengubah lampiran di INLINE.</div>`;
+  dd.innerHTML=`<div class="ddh">${opts.coordOnly?'Pilih dokumen':'Pilih dokumen gambar konstruksi'}</div>${rec?`<div class="dg">Disarankan · ${opts.coordOnly?'foto geotagging':isPerpanjangan()?'Laporan Teknis':'persyaratan gambar konstruksi'}</div>${item(rec)}`:''}<div class="dg">${rec?'Lampiran lain':'Semua lampiran'}</div>${rest.map(item).join('')||'<div class="ddf">Tidak ada lampiran lain.</div>'}<div class="ddf">Hanya untuk melihat; pilihan tidak mengubah lampiran di INLINE.</div>`;
  }
  async function show(x){
   current=x;dd.hidden=true;$('[data-a="pick"]').textContent='📄 '+String(x.no).padStart(2,'0')+' · '+x.title+' ▾';
@@ -754,7 +758,7 @@ document.documentElement.setAttribute('data-aira-kgk','1');
 window.addEventListener('message',e=>{
  if(e.source!==window||e.origin!==location.origin||e.data?.kind!=='AIRA_KGK_OPEN')return;
  if(open){window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);return;}
- openPopup(button,{docId:/^\d+$/.test(String(e.data.docId||''))?String(e.data.docId):'',notify:true}).then(()=>{if(!open)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);});
+ openPopup(button,{docId:/^\d+$/.test(String(e.data.docId||''))?String(e.data.docId):'',notify:true,coordOnly:e.data.mode==='koordinat'}).then(()=>{if(!open)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);});
 });
 // Sembunyikan untuk Dewatering (Jenis Izin dibaca setelah halaman selesai dimuat).
 const vis=()=>{const d=isDewatering();button.style.display=d?'none':'';dewButton.style.display=d?'':'none';};vis();setTimeout(vis,1500);setTimeout(vis,4000);

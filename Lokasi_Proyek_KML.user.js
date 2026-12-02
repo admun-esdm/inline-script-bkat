@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.44
+// @version      1.45
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -727,7 +727,8 @@ async function sipaSection(point,nama,well){
   }else info='Pencarian di Form Data Teknis Evaluator gagal ('+r.message+'). Ketik koordinat dari PDF SIPA Lama.';
  }else info='Nama perusahaan belum terbaca. Ketik koordinat dari PDF SIPA Lama.';
  const sec={title:'Koordinat SIPA (Perpanjangan)',lines:[]};
- const hasil=(lng,lat)=>{const a=angkaKoord(lng),b=angkaKoord(lat);if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>180||Math.abs(b)>90)return null;const d=jarakMeter(point.map(Number),[a,b]);return {d,ok:d<=TOLERANSI_SIPA_M};};
+ let pt=point.map(Number);
+ const hasil=(lng,lat)=>{const a=angkaKoord(lng),b=angkaKoord(lat);if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>180||Math.abs(b)>90)return null;const d=jarakMeter(pt,[a,b]);return {d,ok:d<=TOLERANSI_SIPA_M};};
  const teks=h=>h==null?'Isi Bujur dan Lintang sesuai SIPA Lama':(h.ok?'Koordinat sesuai: selisih '+h.d.toFixed(1).replace('.',',')+' m (toleransi maksimal '+TOLERANSI_SIPA_M+' m)':'Koordinat tidak sesuai: selisih '+(h.d>=1000?(h.d/1000).toFixed(2).replace('.',',')+' km':h.d.toFixed(1).replace('.',',')+' m')+', melebihi toleransi '+TOLERANSI_SIPA_M+' m');
  const awal=cand?hasil(cand.lng,cand.lat):null;sec.state=awal;
  sec.plain=['Aturan: toleransi perbedaan koordinat SIPA yang diperpanjang dengan foto geotagging/data teknis maksimal '+TOLERANSI_SIPA_M+' m, sepanjang masih di area wilayah usaha pemohon.',info,
@@ -740,7 +741,7 @@ async function sipaSection(point,nama,well){
   const row=(label,lng,lat,edit)=>{const r=mk('div','sr');r.append(mk('div','sl',label));
    const f=(v,ph)=>{if(!edit){const x=mk('div','sv',v);return x;}const x=document.createElement('input');x.className='si';x.value=v||'';x.placeholder=ph;x.inputMode='decimal';return x;};
    const a=f(lng,'Bujur, mis. 106.812345'),b=f(lat,'Lintang, mis. -6.212345');r.append(a,b);grid.append(r);return [a,b];};
-  row('Data teknis INLINE',String(point[0]),String(point[1]),false);
+  const [da,db]=row('Data teknis INLINE',String(point[0]),String(point[1]),false);
   const [ia,ib]=row('SIPA Lama',cand?clean(cand.lng):'',cand?clean(cand.lat):'',true);
   const upd=()=>{const h=hasil(ia.value,ib.value);sec.state=h;badge.className='badge '+(h==null?'mid':h.ok?'ok':'bad');badge.textContent=teks(h);};
   ia.addEventListener('input',upd);ib.addEventListener('input',upd);
@@ -755,6 +756,11 @@ async function sipaSection(point,nama,well){
    tab.onclick=async()=>{try{const f=await bukaLampiran(lamp);window.open(f.url,'_blank');}catch(e){view.hidden=false;view.textContent=e.message;}};
    bar.append(bt,tab,nm);body.append(bar,view);}
   else{bar.append(mk('span','pdfn','Lampiran SIPA Lama tidak ditemukan di Dokumen Persyaratan halaman ini.'));body.append(bar);}
+  // Cocokkan koordinat isian INLINE dengan foto geotagging (pop up Cek Gambar Konstruksi, mode koordinat).
+  if(document.documentElement.hasAttribute('data-aira-kgk')){const gb=mk('button','b pdfb','📍 Cocokkan koordinat dengan foto geotagging');gb.type='button';bar.prepend(gb);
+   gb.onclick=()=>{const h=e=>{if(e.source!==window||e.data?.kind!=='AIRA_KGK_CLOSED')return;window.removeEventListener('message',h);const c=e.data.coord||{};const a=angkaKoord(c.lng),b=angkaKoord(c.lat);
+     if(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=180&&Math.abs(b)<=90&&(a!==pt[0]||b!==pt[1])){pt=[a,b];da.textContent=clean(c.lng);db.textContent=clean(c.lat);da.style.background=db.style.background='#fffbd1';upd();}};
+    window.addEventListener('message',h);window.postMessage({kind:'AIRA_KGK_OPEN',mode:'koordinat'},location.origin);};}
  };
  return sec;
 }
