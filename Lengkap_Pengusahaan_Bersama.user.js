@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.19
+// @version      3.20
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -991,6 +991,21 @@ const KETERANGAN_DEBIT=[
   ['dangkal','Berdasarkan Permen ESDM No. 14 Tahun 2024, pada pengambilan air tanah di kedalaman kurang dari 40 m, debit yang dapat diizinkan adalah 10 m³/hari'],
   ['kritis','Berdasarkan Permen ESDM No. 14 Tahun 2024, pada Zona Kritis debit maksimal yang dapat diizinkan adalah 10 m³/hari'],
   ['imbuhan','Berdasarkan Permen ESDM No. 14 Tahun 2024, pada zona perlindungan Air Tanah di Daerah Imbuhan Air Tanah, pengambilan Air Tanah dibatasi dengan debit paling banyak 25 m³/hari dan menerapkan Zero Delta Q Policy']]}];
+// Isi kolom KETERANGAN form evaluator INLINE (di iframe formgen) lewat script Cek Gambar Konstruksi.
+function isiKeteranganInline(text){
+ return new Promise(resolve=>{
+  const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window;
+  const fr=document.querySelector('#fgenFormIframe,iframe.fgenIframe');
+  if(!fr||!fr.contentWindow)return resolve({error:'form Data Teknis evaluator belum terbuka'});
+  let origin='';try{origin=new URL(fr.src,location.href).origin;}catch{}
+  if(origin!=='https://formgen-perizinan.esdm.go.id')return resolve({error:'alamat form tidak dikenali'});
+  const nonce=Math.random().toString(36).slice(2)+Date.now();
+  const h=e=>{if(e.origin!==origin||e.data?.kind!=='AIRA_KONSTRUKSI_RESULT'||e.data.nonce!==nonce)return;clearTimeout(t);W.removeEventListener('message',h);resolve(e.data.error?{error:e.data.error}:(e.data.result||{}));};
+  const t=setTimeout(()=>{W.removeEventListener('message',h);resolve({error:'script Cek Gambar Konstruksi (v1.6.7) belum aktif'});},5000);
+  W.addEventListener('message',h);fr.contentWindow.postMessage({kind:'AIRA_KONSTRUKSI',nonce,mode:'keterangan',text},origin);
+ });
+}
+const teksIsiKet=r=>r?.error?'Kolom KETERANGAN form INLINE: belum terisi ('+r.error+'); isi manual.':r?.same?'Kolom KETERANGAN form INLINE: sudah sama.':'Kolom KETERANGAN form INLINE: sudah diisi (klik simpan pada kolom itu di INLINE).';
 // Saran awal dari jenis permohonan dan catatan otomatis (akuifer bebas, zona).
 function saranKeterangan(jenis,catatan){
  const g=/penataan/i.test(jenis||'')?KETERANGAN_DEBIT[1]:KETERANGAN_DEBIT[0],c=String(catatan||'');
@@ -1141,9 +1156,9 @@ async function complete(clicked){
  data.telp=contact.telp;data.email=contact.email;
  data.wilayah=region.fields;
  {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan}),ket:{jenis:data.jenis}});if(pick===null)return;
-  data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';
+  data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';data.ketInline=data.keterangan?teksIsiKet(await isiKeteranganInline(data.keterangan)):'';
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
- if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan:'')))return;
+ if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan+'\n'+data.ketInline:'')))return;
  await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Pengusahaan'});
 }
 function button(text,bottom,fn){
@@ -1238,9 +1253,9 @@ async function completeSetuju(clicked){
  const w=data.wilayah,kab=/^(Kabupaten|Kota)\b/i.test(w.kabupaten)?w.kabupaten:(/kota/i.test(f.kab)?'Kota ':'Kabupaten ')+w.kabupaten;
  data.lokasi=(/^kota\b/i.test(kab)?'Kelurahan ':'Desa ')+w.desa+', Kecamatan '+w.kecamatan+', '+kab+', Provinsi '+w.provinsi;
  {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan}),ket:{jenis:data.jenis}});if(pick===null)return;
-  data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';
+  data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';data.ketInline=data.keterangan?teksIsiKet(await isiKeteranganInline(data.keterangan)):'';
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
- if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan:'')+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;
+ if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan+'\n'+data.ketInline:'')+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;
  await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Persetujuan'});
 }
 button('Data Lengkap Persetujuan',475,(_,date)=>completeSetuju(date));

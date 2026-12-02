@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.6
+// @version      1.6.7
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -287,6 +287,15 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   const reply=data=>window.parent.postMessage({kind:KIND_RES,nonce:e.data.nonce,...data},e.origin);
   try{
    if(e.data.mode==='dew'){dewRead().then(r=>reply({result:r}),err=>reply({error:err.message}));return;}
+   // Keterangan dari Data Lengkap -> kolom KETERANGAN form evaluator INLINE.
+   if(e.data.mode==='keterangan'){const text=clean(e.data.text);if(!text){reply({error:'Keterangan kosong.'});return;}
+    const evalForms=[...PAIRS.map(([ev])=>document.getElementById(ev)).filter(Boolean),...[...document.querySelectorAll('form[id^="formColumnar_"]')].filter(f=>f.querySelector('[name$="_EVALUATOR"]'))];
+    let el=null;
+    for(const f of evalForms){for(const n of ['KETERANGAN','KETERANGAN_EVALUATOR','KETERANGAN_HASIL_EVALUASI']){const x=byName(f,n);if(x){el=x;break;}}if(el)break;
+     for(const r of rows(f)){if(!/^keterangan( hasil evaluasi)?( input evaluator)?$/.test(r.label))continue;const x=r.cell.querySelector('textarea,input:not([type=hidden]):not([type=button])');if(editable(x)){el=x;break;}}if(el)break;}
+    if(!el){reply({error:'Kolom KETERANGAN di form evaluator tidak ditemukan.'});return;}
+    const old=clean(el.value);if(old===text){reply({result:{same:true}});return;}
+    reply(setValue(el,text)?{result:{filled:true,old}}:{error:'Kolom KETERANGAN tidak dapat diisi.'});return;}
    const p=plan();
    if(e.data.mode==='read'){
     reply({result:{kind:p.kind,nama:p.nama,coord:p.coord,fields:p.fields.map(f=>f.missing?{key:f.key,missing:true}:{key:f.key,label:f.label,current:f.current,selCur:f.select&&!empty(valueOf(f.el))?valueOf(f.el):'',select:f.select,pemohon:f.pemohon,options:f.options,num:/^__/.test(f.el.name||'')||/^-?\d{1,3}(\.\d{3})*,\d+$/.test(f.current)})}});
