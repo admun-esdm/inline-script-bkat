@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.22
+// @version      3.23
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -376,9 +376,10 @@ function jarakSumurTeks({nama,lng,lat,tracking,sumur,perpanjangan,desa,kecamatan
     const no=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},ini=no(sumur); // sumur yang sama (nomor sama) tidak dihitung, untuk semua jenis izin
     const list=[];let jauh=0;
     for(const w of j.rows||[]){if(tracking&&clean(w.tracking)===clean(tracking))continue;const ak=v=>String(v||'').toLowerCase().replace(/^\s*(desa\s*\/\s*kelurahan|desa|kelurahan|kel\.?|kecamatan|kec\.?)\s+/,'').replace(/[^a-z0-9]/g,'');const beda=(a,b)=>ak(a)&&ak(b)&&ak(a)!==ak(b);
-     if(ini!=null&&no(w.sumur)===ini&&!beda(kecamatan,w.kecamatan)&&!beda(desa,w.desa))continue; // nomor sama + lokasi sama = sumur yang sama
-     const p=[num(w.lng),num(w.lat)];if(!p.every(Number.isFinite)||Math.abs(p[0])>180||Math.abs(p[1])>90)continue;
-     const d=dist([+lng,+lat],p);if(d<5)continue;if(d>1000){jauh++;continue;} // > 1 km = lokasi usaha lain, tidak dihitung
+     const p=[num(w.lng),num(w.lat)],pOk=p.every(Number.isFinite)&&Math.abs(p[0])<=180&&Math.abs(p[1])<=90,d=pOk?dist([+lng,+lat],p):null;
+     // nomor sama + lokasi sama + jarak <= 50 m = sumur yang sama; bila lebih jauh, dihitung sebagai sumur lain (kemungkinan nomor urut keliru)
+     if(ini!=null&&no(w.sumur)===ini&&!beda(kecamatan,w.kecamatan)&&!beda(desa,w.desa)&&(d==null||d<=50))continue;
+     if(!pOk)continue;if(d<5)continue;if(d>1000){jauh++;continue;} // > 1 km = lokasi usaha lain, tidak dihitung
      list.push({n:clean(w.sumur)||'Baris '+w.row,d});}
     list.sort((a,b)=>a.d-b.d);
     const t=d=>d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m';
