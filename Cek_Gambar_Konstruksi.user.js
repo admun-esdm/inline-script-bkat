@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.7.3
+// @version      1.7.4
 // @description  Cocokkan Koordinat (pemohon vs foto geotagging & SIPA Lama) + pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -899,7 +899,7 @@ async function openCocok(btn,opts={}){
  const p=st.pem,ada=p.lat&&p.lng,bisaSimpan=!!(F.lat&&!F.lat.missing&&F.lng&&!F.lng.missing);
  const fe={lat:clean(F.lat?.current||''),lng:clean(F.lng?.current||'')};
  const form=`<div class="tip">Koordinat <b>isian pemohon</b> tidak diubah. Cocokkan dengan <b>foto geotagging</b> (toleransi ${COCOK_GEO} m)${perpanjangan?` dan <b>SIPA Lama</b> (toleransi ${COCOK_SIPA} m)`:''}. Bila melebihi toleransi, berkas <b>dikembalikan</b>.${bisaSimpan?' Koordinat di <b>form evaluator INLINE</b> disamakan dengan foto geotagging lewat tombol <b>💾 Simpan</b>; Cek Lokasi Sumur memakai koordinat form evaluator.':''}</div>
- <div class="kk"><div class="kkh"><span class="nm">1</span>Koordinat isian pemohon<span class="tl">acuan · tidak diubah</span></div>
+ <div class="kk"><div class="kkh"><span class="nm">1</span>Koordinat isian pemohon<span class="tl">pembanding · tidak diubah</span></div>
   <div class="kkg"><div class="kkv">${esc(p.lat||'—')}</div><div class="kkv">${esc(p.lng||'—')}</div></div>
   ${ada?'':'<div class="kks mid">Koordinat pemohon belum terbaca dari Data Teknis.</div>'}
   <div class="kkb"><button type="button" data-a="kcopy">Salin</button>${ada?`<a href="https://www.google.com/maps?q=${encodeURIComponent(p.lat+','+p.lng)}" target="_blank" rel="noopener">Google Maps ↗</a>`:''}</div></div>
