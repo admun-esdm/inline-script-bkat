@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.51
+// @version      1.52
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -778,7 +778,7 @@ async function sipaSection(point,nama,well){
   const dengar=e=>{if(!body.isConnected){W.removeEventListener('message',dengar);return;}if(e.origin!==location.origin)return;const k=e.data?.kind;if(k==='AIRA_KOORDINAT_BERUBAH'||k==='AIRA_KGK_CLOSED')terapkan(e.data.coord);};
   W.addEventListener('message',dengar);
   if(document.documentElement.hasAttribute('data-aira-kgk')){const gb=mk('button','b pdfb','📍 Cocokkan koordinat dengan foto geotagging');gb.type='button';bar.prepend(gb);
-   gb.onclick=()=>W.postMessage({kind:'AIRA_KGK_OPEN',mode:'koordinat'},location.origin);}
+   gb.onclick=()=>W.postMessage({kind:'AIRA_KGK_OPEN',mode:'koordinat',sipa:{lng:clean(ia.value),lat:clean(ib.value),info:cand?'Form Data Teknis Evaluator baris '+cand.row+(clean(cand.reg)&&!/^0$/.test(clean(cand.reg))?', No. Registrasi '+clean(cand.reg):''):''}},location.origin);}
  };
  return sec;
 }
