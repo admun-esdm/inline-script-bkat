@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.60
+// @version      1.61
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -944,7 +944,7 @@ function showReport(sections,plain,fill){
     const ex=Math.max(30,M.m||0,...pts.map(p=>Math.abs(p.lng-M.lng)*KX)),ey=Math.max(30,M.m||0,...pts.map(p=>Math.abs(p.lat-M.lat)*KY));
     let z=20;while(z>3&&(ex/mpp(z)>W/2-110||ey/mpp(z)>H/2-50))z--;
     let cx=wx(M.lng,z),cy=wy(M.lat,z);
-    const box=document.createElement('details');box.className='jmapbox';box.open=true;const su=document.createElement('summary');su.textContent='🛰 Peta sebaran sumur (citra satelit, radius 1 km)';
+    const box=document.createElement('details');box.className='jmapbox';box.open=false;const su=document.createElement('summary');su.textContent='🛰 Peta sebaran sumur (citra satelit, radius 1 km) — klik untuk membuka';
     const wrap=el('div','jmapw'),cv=document.createElement('canvas');cv.width=W*DPR;cv.height=H*DPR;cv.className='jmap';const g=cv.getContext('2d');
     const tip=el('div','jtip');tip.hidden=true;const ctl=el('div','jctl');const att=el('div','jatt');const msg=el('div','jmsg');msg.hidden=true;
     wrap.append(cv,ctl,tip,att,msg);
@@ -1021,7 +1021,9 @@ function showReport(sections,plain,fill){
     const b1=el('button','jbtn','🌍 Unduh KML (buka di Google Earth)');b1.type='button';b1.onclick=e=>{e.preventDefault();kml();};
     const b2=el('a','jbtn','🗺 Buka di Google Maps');b2.href='https://www.google.com/maps/search/?api=1&query='+M.lat+','+M.lng;b2.target='_blank';b2.rel='noopener';
     const lg=el('span','jlg');lg.innerHTML='<i style="background:#fff500;border:2px solid #000"></i>dimohonkan <i style="background:#f04438;border:2px solid #fff500;box-shadow:0 0 0 1px #999"></i>terdekat '+(M.m?'<i style="background:#f04438"></i>&lt; '+M.m+' m <i style="background:#32d583"></i>aman ':'<i style="background:#53b1fd"></i>sumur lain ')+'<i style="background:#d0d5dd"></i>sumur sama <b class="jls"></b>jarak ke sumur dimohonkan <b class="jld"></b>jarak antarsumur';
-    bar.append(b1,b2,lg);box.append(su,wrap,bar);body.append(box);cv.style.cursor='grab';render();}
+    bar.append(b1,b2,lg);box.append(su,wrap,bar);body.append(box);cv.style.cursor='grab';
+    // Peta diperkecil saat pop up dibuka; citra baru dimuat ketika peta dibuka.
+    let sudah=false;box.addEventListener('toggle',()=>{if(box.open&&!sudah){sudah=true;render();}});}
    if(sec.table){const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);
     sec.table.rows.forEach((r,i)=>{const tr=document.createElement('tr');if(sec.table.kuning?.[i])tr.className='y'+(sec.table.warn[i]?' yw':'');else if(sec.table.warn[i])tr.className='w';else if(sec.table.pass?.[i])tr.className='g';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table.head);wrap.append(t);body.append(wrap);}
    if(sec.table2){const d=document.createElement('details');d.className='jt2';const su=document.createElement('summary');su.textContent=sec.table2.title;d.append(su);const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table2.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);sec.table2.rows.forEach(r=>{const tr=document.createElement('tr');tr.className='jx';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table2.head);wrap.append(t);d.append(wrap);body.append(d);}}
