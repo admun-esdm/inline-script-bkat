@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.50
+// @version      1.51
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -658,7 +658,7 @@ async function jarakSection(point,nama,region,well){
  if(!aturan.info)sec.lines.push(batas+' ('+aturan.kep+').');
  if(!clean(nama)){sec.badge={tone:'mid',text:'Nama perusahaan belum terbaca'};return sec;}
  const r=await cariSumurPerusahaan(nama);
- if(!r.ok){sec.badge={tone:'mid',text:'Belum dapat dicek'};sec.lines.push('Pencarian di Form Data Teknis Evaluator gagal: '+r.message);return sec;}
+ if(!r.ok){sec.badge={tone:'mid',text:'Belum dapat dicek'};sec.lines.push('Pencarian di Form Data Teknis Evaluator gagal: '+r.message);sec.retry=()=>jarakSection(point,nama,region,well);return sec;}
  const tracking=clean(detail('Nomor Tracking')),idOss=clean(detail('ID Izin (OSS)'));
  const list=[];
  for(const w of r.rows||[]){
@@ -736,9 +736,10 @@ async function sipaSection(point,nama,well){
    const same=target==null?[]:rows.filter(w=>nomor(w.sumur)===target);
    cand=same.sort((a,b)=>b.row-a.row)[0]||null;
    info=cand?'Koordinat SIPA diisi dari Form Data Teknis Evaluator baris '+cand.row+' ('+(clean(cand.sumur)||'sumur')+(clean(cand.reg)&&!/^0$/.test(clean(cand.reg))?', No. Registrasi '+clean(cand.reg):'')+(cand.jenis?', '+cand.jenis:'')+(cand.tanggal?', evaluasi '+cand.tanggal:'')+'). Cocokkan dengan PDF SIPA Lama.':'Sumur '+(well?.name||'ini')+' belum ditemukan di Form Data Teknis Evaluator. Ketik koordinat dari PDF SIPA Lama.';
-  }else info='Pencarian di Form Data Teknis Evaluator gagal ('+r.message+'). Ketik koordinat dari PDF SIPA Lama.';
+  }else{info='Pencarian di Form Data Teknis Evaluator gagal ('+r.message+'). Ketik koordinat dari PDF SIPA Lama.';var gagalCari=true;}
  }else info='Nama perusahaan belum terbaca. Ketik koordinat dari PDF SIPA Lama.';
  const sec={title:'Koordinat SIPA (Perpanjangan)',lines:[]};
+ if(typeof gagalCari!=='undefined'&&gagalCari)sec.retry=()=>sipaSection(point,nama,well);
  let pt=point.map(Number);
  const hasil=(lng,lat)=>{const a=angkaKoord(lng),b=angkaKoord(lat);if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>180||Math.abs(b)>90)return null;const d=jarakMeter(pt,[a,b]);return {d,ok:d<=TOLERANSI_SIPA_M};};
  const teks=h=>h==null?'Isi Bujur dan Lintang sesuai SIPA Lama':(h.ok?'Koordinat sesuai: selisih '+h.d.toFixed(1).replace('.',',')+' m (toleransi maksimal '+TOLERANSI_SIPA_M+' m)':'Koordinat tidak sesuai: selisih '+(h.d>=1000?(h.d/1000).toFixed(2).replace('.',',')+' km':h.d.toFixed(1).replace('.',',')+' m')+', melebihi toleransi '+TOLERANSI_SIPA_M+' m');
@@ -827,7 +828,7 @@ function showReport(sections,plain,fill){
  .muted{color:#667085;font-size:12.5px}
  .badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700}
  .sg{display:grid;gap:6px;margin:8px 0}.pdfbar{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}button.b.pdfb{padding:7px 14px;font-size:13px}button.b.pdfb.gh{background:#fff}.pdfn{font-size:12.5px;color:#667085;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pdfv{margin-top:8px;height:460px;border:1px solid #eee7a0;border-radius:10px;overflow:hidden;background:#525659;color:#fff;font-size:13px}.pdfv[hidden]{display:none}.pdfv iframe{width:100%;height:100%;border:0}.pdfv img{max-width:100%;display:block;margin:auto;background:#fff}.sr{display:grid;grid-template-columns:170px 1fr 1fr;gap:8px;align-items:center}.sl{font-weight:700;color:#5c4f00;font-size:13px}.sv{font:600 13.5px Consolas,monospace;background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:7px 10px}.si{font:600 13.5px Consolas,monospace;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;outline:0;min-width:0}.si:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}.line.muted{color:#667085;font-size:12.5px;margin-top:6px}
- .jt2{margin-top:10px}.jt2>summary{cursor:pointer;font-size:13px;font-weight:700;color:#667085;padding:6px 0}.jt tr.jx td{color:#98a2b3;background:#fafafa}.jt{margin-top:10px;overflow:auto;max-height:280px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:separate!important;border-spacing:0;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0;overflow:visible!important}.jt th{box-shadow:inset 0 -1px 0 #eee7a0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
+ .retrybar{margin-top:10px}button.b.retry{padding:7px 14px;font-size:13px}.jt2{margin-top:10px}.jt2>summary{cursor:pointer;font-size:13px;font-weight:700;color:#667085;padding:6px 0}.jt tr.jx td{color:#98a2b3;background:#fafafa}.jt{margin-top:10px;overflow:auto;max-height:280px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:separate!important;border-spacing:0;width:100%;font-size:13px;table-layout:auto;border:0;border-radius:0;overflow:visible!important}.jt th{box-shadow:inset 0 -1px 0 #eee7a0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 10px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:7px 10px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
  .ok{background:#ecfdf3;color:#067647}.mid{background:#fffaeb;color:#93370d}.info{background:#eff8ff;color:#175cd3}.bad{background:#fef3f2;color:#b42318}
  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px}
  .card{border:1px solid #e3d64a;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,#fffbd1,#fff);transition:transform .18s cubic-bezier(.2,.9,.3,1.3),box-shadow .18s}
@@ -883,6 +884,8 @@ function showReport(sections,plain,fill){
  for(const k of ['who','meta'])if(!sections[k])root.querySelector('.'+k).remove();
  for(const sec of sections.items){
   const box=el('section');box.append(el('h3',null,sec.title));const body=el('div','body');box.append(body);
+  // Isi bagian digambar lewat draw() agar bisa digambar ulang saat tombol "Coba lagi" diklik.
+  const draw=(body,sec)=>{
   if(sec.custom){sec.custom(body,el);}
   else if(sec.badge){body.append(el('span','badge '+sec.badge.tone,sec.badge.text));for(const line of sec.lines||[]){if(!clean(line))continue;const d=el('div','line'+(/PERLU DIPERIKSA|belum dapat|gagal/i.test(line)?' warn':''),line);d.style.marginTop='6px';body.append(d);}
    if(sec.table){const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);
@@ -899,6 +902,14 @@ function showReport(sections,plain,fill){
    }
   }
   else for(const line of sec.lines){if(!clean(line))continue;body.append(el('div','line'+(/PERLU DIPERIKSA|belum dapat|tidak tersedia|gagal/i.test(line)?' warn':''),line));}
+   if(sec.retryAll&&!sec.retry){const rb=el('button','b retry','↻ Coba lagi (cek ulang)');rb.type='button';rb.title='Menjalankan ulang Cek Lokasi Sumur';rb.onclick=()=>{close();setTimeout(()=>check.click(),220);};const bar=el('div','retrybar');bar.append(rb);body.append(bar);}
+   if(sec.retry){const rb=el('button','b retry','↻ Coba lagi');rb.type='button';rb.onclick=async()=>{rb.disabled=true;rb.textContent='Memuat ulang…';
+    let ns=null;try{ns=await sec.retry();}catch(e){ns=null;}
+    if(!ns){rb.disabled=false;rb.textContent='↻ Coba lagi';return;}
+    const i=sections.items.indexOf(sec);if(i>=0)sections.items[i]=ns;body.textContent='';draw(body,ns);};
+    const bar=el('div','retrybar');bar.append(rb);body.append(bar);}
+  };
+  draw(body,sec);
   main.append(box);
  }
  let closing=false;
@@ -1086,14 +1097,15 @@ check.onclick=async()=>{
   if(!well.imbuhan&&!well.setuju&&adviceType().type==='Perpanjangan'){check.textContent='Mengecek koordinat SIPA…';try{sipa=await sipaSection(point,pemohon,well);}catch(err){sipa={title:'Koordinat SIPA (Perpanjangan)',lines:['Belum dapat dicek: '+err.message]};}}
   const plainAll=plain+(sipa?'\n\nKOORDINAT SIPA (PERPANJANGAN)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  No. Registrasi | Sumur | Jarak | Debit Akhir (m³/hari) | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
   showReport({who:pemohon,meta,subtitle:'Sumur '+(well.name||'—')+' · Bujur '+point[0]+' · Lintang '+point[1],items:[
-   {title:'Lokasi proyek (OSS)',badge:{tone,text:overallShown},lines:projNote&&!well.imbuhan&&!well.setuju?[projNote]:[]},
-   ...regionSections(region.summary),
+   {title:'Lokasi proyek (OSS)',badge:{tone,text:overallShown},lines:projNote&&!well.imbuhan&&!well.setuju?[projNote]:[],retryAll:!!projectError&&!well.imbuhan&&!well.setuju},
+   ...regionSections(region.summary).map(x=>x.lines.some(l=>/belum dapat|gagal|tidak merespons|terlalu lama/i.test(l))?{...x,retryAll:true}:x),
    ...(sipa?[sipa]:[]),
    ...(jarak?[jarak]:[]),
-   {title:'Skala usaha',lines:scale.split('\n')},
+   {title:'Skala usaha',lines:scale.split('\n'),retryAll:/belum dapat dicek|gagal|tidak merespons|terlalu lama/i.test(scale)},
    {title:'Saran evaluasi',advice:{head:advHead.replace(/^SARAN EVALUASI\s*/,'').replace(/^\(|\)$/g,''),lines:advLines}}
   ]},plainAll,fill);
- }catch(e){await AIRA_MODAL.error(e.message,{source:'Cek Lokasi Sumur'});}finally{check.disabled=false;check.textContent='Cek Lokasi Sumur';}
+ }catch(e){var ulang=await AIRA_MODAL.confirm(e.message,{title:'Belum berhasil',tone:'err',source:'Cek Lokasi Sumur',ok:'↻ Coba lagi',cancel:'Tutup'});}finally{check.disabled=false;check.textContent='Cek Lokasi Sumur';}
+ if(typeof ulang!=='undefined'&&ulang)setTimeout(()=>check.click(),200);
 };
 const button=document.createElement('button');button.type='button';button.textContent='Unduh KML Lokasi Proyek';
 button.style.cssText='position:fixed;right:25px;bottom:210px;z-index:99999;background:#7c3e98;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';
