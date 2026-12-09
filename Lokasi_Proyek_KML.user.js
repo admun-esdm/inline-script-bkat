@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.62
+// @version      1.63
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -779,7 +779,7 @@ function cocokSection(){
   for(const b of baris){const d=el('div','line',b);d.style.marginTop='6px';body.append(d);}
   if(r?.narasi){const d=el('div','line'+(r.status==='kembali'?' warn':''),r.narasi);d.style.marginTop='8px';body.append(d);}
   const bar=el('div','retrybar');const b=el('button','b retry','📍 '+(r&&r.status!=='belum'?'Buka lagi':'Buka')+' Cocokkan Koordinat');b.type='button';b.onclick=()=>PW.postMessage({kind:'AIRA_COCOK_OPEN'},PW.location.origin);bar.append(b);body.append(bar);
-  const ket=el('div','line muted','Koordinat pemohon tidak diubah; jarak antarsumur memakai koordinat foto geotagging bila sudah diisi.');body.append(ket);};
+  const ket=el('div','line muted','Cek lokasi memakai koordinat di form evaluator INLINE; samakan dengan foto geotagging lewat tombol 💾 Simpan di Cocokkan Koordinat. Jarak antarsumur memakai koordinat foto geotagging bila sudah diisi.');body.append(ket);};
  return {title:'Koordinat sumur (Cocokkan Koordinat)',custom:(body,el)=>{tampil(body,el);
   const dengar=e=>{if(!body.isConnected){PW.removeEventListener('message',dengar);return;}if(e.origin!==PW.location.origin||e.data?.kind!=='AIRA_COCOK_HASIL')return;tampil(body,el);};PW.addEventListener('message',dengar);}};
 }

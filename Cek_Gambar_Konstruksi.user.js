@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.7.1
+// @version      1.7.2
 // @description  Cocokkan Koordinat (pemohon vs foto geotagging & SIPA Lama) + pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -189,6 +189,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   return '';
  }
  function setValue(el,value){
+  if(el.hasAttribute&&el.hasAttribute('coord'))el.setAttribute('coord',value);
   if(el.tagName==='SELECT'){
    const want=norm(value).replace('centrifugal','sentrifugal');
    const opt=[...el.options].find(o=>norm(o.textContent).replace('centrifugal','sentrifugal')===want)||[...el.options].find(o=>norm(o.value)===norm(value));
@@ -201,7 +202,8 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
   for(const t of ['input','change','blur'])el.dispatchEvent(new Event(t,{bubbles:true}));
   try{if(window.jQuery)window.jQuery(el).trigger('change');}catch{}
   const hidden=el.name&&el.name.startsWith('__')?el.form?.querySelector('input[type=hidden][name="'+el.name.slice(2)+'"]'):null;
-  if(hidden){const raw=clean(value).replace(/\s/g,'');hidden.value=/,\d+$/.test(raw)?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');}
+  if(hidden&&/^-?\d+\.\d+\s*,\s*-?\d+\.\d+$/.test(clean(value)))hidden.value=clean(value).replace(/\s/g,'');
+  else if(hidden){const raw=clean(value).replace(/\s/g,'');hidden.value=/,\d+$/.test(raw)?raw.replace(/\./g,'').replace(',','.'):raw.replace(/,/g,'');}
   el.style.background='#fff6c7';el.style.outline='2px solid #e0b100';
   return true;
  }
@@ -263,6 +265,9 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
    }
    fields.push({key,el,label,current:el.tagName==='SELECT'?'':(empty(valueOf(el))?'':valueOf(el)),select:el.tagName==='SELECT',pemohon:pem,options:el.tagName==='SELECT'?[...el.options].map(o=>clean(o.textContent)).filter(t=>!empty(t)):null});
   }
+  // Kolom gabungan "Koordinat" (lat,lng; diisi lewat Pilih Koordinat) ikut diisi saat koordinat disesuaikan dengan foto geotagging.
+  for(const r of all){if(!/^koordinat\b/.test(r.label)||/latitude|longitude|lintang|bujur/.test(r.label))continue;const x=r.cell.querySelector('input:not([type=hidden]):not([type=button]):not([type=submit])');
+   if(x&&!x.disabled&&!used.has(x)){fields.push({key:'koord',el:x,label:'Koordinat',current:clean(x.value),select:false,pemohon:'',options:null});break;}}
   return {kind:'izin',nama:source?nameOfPerson(source):'',coord:coordOf(source||form),fields};
  }
  const same=(a,b)=>cmpKey(a)===cmpKey(b);
@@ -884,8 +889,9 @@ async function openCocok(btn,opts={}){
  const jenis=clean(jenisIzin())||JENIS[data.kind];
  const sub=[data.nama,tracking?'Tracking '+tracking:'',jenis,'Sumur '+sumur].filter(Boolean).map(esc).join(' · ');
  const evd=!opts.fromEvd&&document.documentElement.hasAttribute('data-aira-evd')&&document.querySelector('#card_dokumenPersyaratan .evaluasiCatatan');
- const p=st.pem,ada=p.lat&&p.lng;
- const form=`<div class="tip">Koordinat yang dipakai adalah <b>isian pemohon</b> dan tidak diubah. Cocokkan dengan <b>foto geotagging</b> (toleransi ${COCOK_GEO} m)${perpanjangan?` dan <b>SIPA Lama</b> (toleransi ${COCOK_SIPA} m)`:''}. Bila melebihi toleransi, berkas <b>dikembalikan</b>.</div>
+ const p=st.pem,ada=p.lat&&p.lng,bisaSimpan=!!(F.lat&&!F.lat.missing&&F.lng&&!F.lng.missing);
+ const fe={lat:clean(F.lat?.current||''),lng:clean(F.lng?.current||'')};
+ const form=`<div class="tip">Koordinat <b>isian pemohon</b> tidak diubah. Cocokkan dengan <b>foto geotagging</b> (toleransi ${COCOK_GEO} m)${perpanjangan?` dan <b>SIPA Lama</b> (toleransi ${COCOK_SIPA} m)`:''}. Bila melebihi toleransi, berkas <b>dikembalikan</b>.${bisaSimpan?' Koordinat di <b>form evaluator INLINE</b> disamakan dengan foto geotagging lewat tombol <b>💾 Simpan</b>; Cek Lokasi Sumur memakai koordinat form evaluator.':''}</div>
  <div class="kk"><div class="kkh"><span class="nm">1</span>Koordinat isian pemohon<span class="tl">acuan · tidak diubah</span></div>
   <div class="kkg"><div class="kkv">${esc(p.lat||'—')}</div><div class="kkv">${esc(p.lng||'—')}</div></div>
   ${ada?'':'<div class="kks mid">Koordinat pemohon belum terbaca dari Data Teknis.</div>'}
@@ -894,7 +900,8 @@ async function openCocok(btn,opts={}){
   <div class="kkg"><input data-g="lat" placeholder="Latitude, mis. -6.912610" inputmode="decimal" value="${esc(st.geo.lat||'')}"><input data-g="lng" placeholder="Longitude, mis. 107.554520" inputmode="decimal" value="${esc(st.geo.lng||'')}"></div>
   <div class="kki">Ketik angka Lat/Long pada cap foto di kiri (boleh tempel "lat, long" sekaligus).</div>
   <div class="kks" data-sg hidden></div>
-  <div class="kkb"><button type="button" class="y" data-a="kgeo">📷 Tampilkan foto geotagging</button></div></div>
+  <div class="kkb"><button type="button" class="y" data-a="kgeo">📷 Tampilkan foto geotagging</button>${bisaSimpan?'<button type="button" data-a="ksave">💾 Simpan ke form evaluator INLINE</button>':''}</div>
+  <div class="kki" data-fe>${bisaSimpan?'':'Form ini tidak memiliki kolom koordinat evaluator; koordinat hanya dicocokkan.'}</div></div>
  ${perpanjangan?`<div class="kk"><div class="kkh"><span class="nm">3</span>Koordinat pada SIPA Lama<span class="tl">toleransi ${COCOK_SIPA} m · Perpanjangan</span></div>
   <div class="kkg"><input data-s="lat" placeholder="Latitude SIPA Lama" inputmode="decimal" value="${esc(st.sipa.lat||'')}"><input data-s="lng" placeholder="Longitude SIPA Lama" inputmode="decimal" value="${esc(st.sipa.lng||'')}"></div>
   <div class="kki" data-si>${st.sipaInfo?'Terisi dari '+esc(st.sipaInfo)+'. Cocokkan dengan PDF, ubah bila berbeda.':'Mencari di Form Data Teknis Evaluator…'}</div>
@@ -926,6 +933,9 @@ async function openCocok(btn,opts={}){
   r.querySelector('.kkn').textContent=h.narasi||'Narasi muncul setelah koordinat diisi.';
   const ev=$('[data-a="keval"]');if(ev){ev.disabled=!h.narasi;ev.textContent=h.status==='kembali'?'📝 Tolak & isi Uraian':'📝 Setuju & isi Uraian';}
   if(save){clearTimeout(saveT);saveT=setTimeout(()=>{rec=cocokSimpan(tracking,st);},400);}
+  const fi=$('[data-fe]');if(fi&&bisaSimpan){const G=cocokPt(st.geo),E=cocokPt(fe),sama=G&&E&&cocokJarak(G,E)<0.5;
+   fi.innerHTML='Form evaluator INLINE saat ini: <b>'+esc(fe.lat||'(kosong)')+', '+esc(fe.lng||'(kosong)')+'</b>'+(sama?' <span style="color:#067647;font-weight:700">✓ sudah sama dengan foto geotagging</span>':G?' <span style="color:#b54708;font-weight:700">· belum sama dengan foto geotagging</span>':'');
+   const sb=$('[data-a="ksave"]');if(sb){sb.disabled=!G||sama;sb.style.opacity=sb.disabled?'.5':'';}}
   return h;
  }
  root.addEventListener('input',e=>{if(e.target.matches?.('[data-g],[data-s]'))upd();});
@@ -949,6 +959,15 @@ async function openCocok(btn,opts={}){
   if(a==='tab'&&current){try{const f=await loadFile(current);window.open(f.url,'_blank');}catch(err){AIRA_MODAL.error(err.message,{source:COCOK_SOURCE});}}
   if(a==='kgeo'){if(geoDoc){show(geoDoc);renderList();}else AIRA_MODAL.alert('Lampiran foto geotagging tidak ditemukan. Pilih dokumen dari menu di atas panel kiri.',{title:'Foto geotagging',tone:'info',source:COCOK_SOURCE});}
   if(a==='ksipa'){if(sipaDoc){show(sipaDoc);renderList();}else AIRA_MODAL.alert('Lampiran PDF SIPA Lama tidak ditemukan. Pilih dokumen dari menu di atas panel kiri.',{title:'SIPA Lama',tone:'info',source:COCOK_SOURCE});}
+  if(a==='ksave'){const G=cocokPt(st.geo);if(!G)return;const lat=clean(st.geo.lat),lng=clean(st.geo.lng),la=Math.abs(+lat)<=90?lat:lng,lo=la===lat?lng:lat;
+   b.disabled=true;b.textContent='Menyimpan…';
+   try{const r=await ask('apply',{values:{lat:la,lng:lo,koord:la+','+lo}});
+    if(r.failed?.length)await AIRA_MODAL.alert('Perlu diisi manual: '+r.failed.join(', ')+'.',{title:'Sebagian belum terisi',tone:'warn',source:COCOK_SOURCE});
+    fe.lat=la;fe.lng=lo;upd(false);window.postMessage({kind:'AIRA_KOORDINAT_BERUBAH',coord:{lat:la,lng:lo}},location.origin);
+    $('[data-fe]').insertAdjacentHTML('beforeend','<div style="margin-top:6px;color:#93370d;font-weight:700">💾 Sudah diisikan ke form evaluator (Koordinat, Latitude, Longitude). Klik <u>Simpan</u> pada form Data Teknis INLINE agar tersimpan.</div>');}
+   catch(err){AIRA_MODAL.error(err.message,{source:COCOK_SOURCE});}
+   finally{b.textContent='💾 Simpan ke form evaluator INLINE';}
+   return;}
   if(a==='kcopy')salin((p.lat||'')+', '+(p.lng||''),b,'Salin');
   if(a==='knar'){const h=upd(false);if(h.narasi)salin(h.narasi,b,'📋 Salin narasi');}
   if(a==='keval'){const h=upd(false);if(!h.narasi)return;rec=cocokSimpan(tracking,st);
