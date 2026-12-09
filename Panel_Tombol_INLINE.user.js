@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Panel Tombol
 // @namespace    inline-rekan
-// @version      2.18
+// @version      2.19
 // @description  AIRA — Alat Bantu Verifikasi dan Evaluasi Perizinan Air Tanah (panel tombol INLINE)
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -24,6 +24,7 @@ const TOOLS=[
  ['Download Lampiran','lampiran','⬇','Unduh semua lampiran'],
  ['Simpan Lampiran ke Drive','lampiran','☁','Simpan ke Google Drive PATGTL'],
  ['Salin Data Teknis Pemohon','evaluasi','⧉','Salin ke Form Isian Evaluator INLINE ESDM'],
+ ['Cocokkan Koordinat','evaluasi','⌾','Pemohon vs foto geotagging & SIPA Lama'],
  ['Cek Lokasi Sumur','evaluasi','◎','Wilayah, zona, saran debit & masa'],
  ['Cek Gambar Konstruksi','evaluasi','▤','Isi data teknis dari gambar konstruksi'],
  ['Cek Dokumen Teknis Dewatering','evaluasi','▦','Koordinat sumur & isian Dewatering'],
@@ -154,6 +155,7 @@ body.append(tip);
 const PETUNJUK=[
  ['Evaluasi',[
   ['Salin Data Teknis Pemohon','⧉','Menyalin data teknis yang diisi pemohon ke Form Isian Evaluator INLINE ESDM.',['Daftar kolom yang akan disalin sebelum diproses','Perbandingan bila isian evaluator sudah berbeda: nilai lama dicoret, nilai pemohon hijau','Pilihan <b>Salin yang kosong saja</b> atau <b>Timpa dengan data pemohon</b>']],
+  ['Cocokkan Koordinat','⌾','Mencocokkan koordinat sumur yang diisi pemohon dengan foto geotagging dan, untuk Perpanjangan, dengan SIPA Lama. Koordinat pemohon tidak diubah.',['Foto geotagging tampil di kiri; ketik angka Lat/Long pada cap foto (toleransi 10 m)','Perpanjangan: koordinat SIPA Lama terisi otomatis dari Form Data Teknis Evaluator (sumur bernomor sama ≤ 50 m), cocokkan dengan PDF SIPA Lama (toleransi 50 m)','Melebihi toleransi: berkas dikembalikan, narasi pengembalian siap salin atau <b>Tolak &amp; isi Uraian</b> di Evaluasi Dokumen','Hasil tersimpan per permohonan dan tampil di Cek Lokasi Sumur, Cek Gambar Konstruksi, dan Evaluasi Dokumen','Dewatering: membuka Cek Dokumen Teknis Dewatering (daftar koordinat sumur)'],'Buka Data Teknis evaluator dulu. Jarak antarsumur di Cek Lokasi Sumur memakai koordinat foto geotagging bila sudah diisi.'],
   ['Cek Lokasi Sumur','◎','Memeriksa lokasi setiap sumur dan memberi saran evaluasi.',['Posisi sumur terhadap lokasi proyek OSS','Desa, kecamatan, kabupaten/kota, provinsi','CAT, zona konservasi, dan debit optimum','Kawasan industri, zona bebas air tanah, skala usaha dari database izin','Saran debit dan masa berlaku, lalu tombol <b>Isi Otomatis</b> (Debit Hasil Evaluasi, Volume Harian, masa berlaku, skala, alamat) — semua nilai bisa diedit dulu'],'Perlu Data Wilayah diimpor sekali di PC ini. Hasil cek adalah saran, tetap diperiksa.'],
   ['Cek Gambar Konstruksi','▤','Membuka gambar konstruksi dari lampiran permohonan berdampingan dengan isian data teknis, lalu mengisikannya ke Data Teknis Input Evaluator INLINE.',['Dokumen yang dibuka otomatis: persyaratan gambar konstruksi (perpanjangan: Laporan Teknis); lampiran lain bisa dipilih','Isian mengikuti form: Izin Pengusahaan 10 isian, Persetujuan 8, Sumur Pantau/Imbuhan 7','Data pemohon tampil di bawah tiap isian; yang berbeda ditandai oranye','Bila Isian Evaluator sudah terisi dan berbeda, muncul konfirmasi <b>Simpan</b> sebelum ditimpa'],'Buka Data Teknis evaluator dulu. Setelah terisi, simpan seperti biasa di form INLINE. Tidak tersedia untuk Dewatering.'],
   ['Cek Dokumen Teknis Dewatering','▦','Khusus Dewatering: membuka dokumen teknis dari lampiran berdampingan dengan daftar koordinat sumur dewatering yang diinput pemohon, untuk dicek manual (toleransi 10 m).',['Tanda ✓ sesuai / ✗ tidak sesuai per sumur, dengan peringatan koordinat tertukar, kedalaman minus, atau penulisan tidak standar','Isian Metode Dewatering, Jenis dan Kapasitas Pompa, serta Keterangan/Peruntukan','Isian tersimpan di PC ini dan otomatis terisi saat Data Lengkap Dewatering']],

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.2.2
+// @version      1.3.0
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -390,12 +390,14 @@ async function openPopup(){
  </div></div>`;
  const $=s=>root.querySelector(s);
  companyName().then(nm=>{if(nm)$('.hd .sub').innerHTML='<b style="color:#101828">'+esc(nm)+'</b> · '+subOf('');renderCoord();}).catch(()=>{});
- // Koordinat isian pemohon: dicocokkan dengan foto geotagging / gambar pada dokumen mana pun.
+ // Koordinat isian pemohon: hanya satu baris status; pencocokan dilakukan lewat tombol Cocokkan Koordinat (script Cek Gambar Konstruksi).
+ const cocokRec=()=>{try{return JSON.parse(localStorage.getItem('aira-cocok:'+(labeled('Nomor Tracking')||location.pathname))||'null');}catch{return null;}};
+ const docKoord=d=>d&&/geotag|foto|dokumentasi|sipa/i.test(d.title);
  function renderCoord(){
   const box=$('.cow');const c=FRAME.coord;if(!box)return;if(!c||!(c.lat||c.lng)){box.innerHTML='';return;}
-  const ok=v=>/^-?\d{1,3}\.\d+$/.test(v),num=v=>(String(v).match(/-?\d+(?:\.\d+)?/)||[''])[0];
-  const warn=[c.lat&&!ok(c.lat)?'Latitude':'',c.lng&&!ok(c.lng)?'Longitude':''].filter(Boolean),la=num(c.lat),lo=num(c.lng);
-  box.innerHTML=`<div class="co"><div class="coh">📍 Koordinat diisi pemohon <span>cocokkan dengan foto geotagging / gambar konstruksi</span></div><div class="cg"><div><span class="cl">Latitude</span><div class="cv2">${esc(c.lat||'—')}</div></div><div><span class="cl">Longitude</span><div class="cv2">${esc(c.lng||'—')}</div></div></div>${warn.length?`<div class="cw">⚠ Penulisan ${warn.join(' dan ')} tidak standar (harus decimal degree, misalnya -6.857947).</div>`:''}<div class="cb"><button type="button" class="cbtn" data-copy="${esc(la+', '+lo)}">Salin koordinat</button>${la&&lo?`<a class="cbtn" href="https://www.google.com/maps?q=${encodeURIComponent(la+','+lo)}" target="_blank" rel="noopener">Buka di Google Maps ↗</a>`:''}</div></div>`;
+  const num=v=>(String(v).match(/-?\d+(?:\.\d+)?/)||[''])[0],la=num(c.lat),lo=num(c.lng),r=cocokRec(),d=docs[cur];
+  const st=r?.status==='sesuai'?['#ecfdf3','#067647','✓ sesuai foto geotagging'+(r.perpanjangan?' & SIPA Lama':'')]:r?.status==='kembali'?['#fef3f2','#b42318','⚠ tidak sesuai — dikembalikan']:['#fffaeb','#93370d','belum dicocokkan'];
+  box.innerHTML=`<div class="co" style="border-color:${st[1]}33;background:${st[0]}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>📍 Koordinat pemohon</b><span style="font:600 14px Consolas,monospace">${esc(la||'—')}, ${esc(lo||'—')}</span><span style="color:${st[1]};font-weight:700">${st[2]}</span></div>${r?.narasi&&docKoord(d)?`<div style="font-size:12.5px;line-height:1.5;margin-top:6px;color:#344054">${esc(r.narasi)}</div>`:''}<div class="cb"><button type="button" class="cbtn" data-copy="${esc(la+', '+lo)}">Salin koordinat</button>${la&&lo?`<a class="cbtn" href="https://www.google.com/maps?q=${encodeURIComponent(la+','+lo)}" target="_blank" rel="noopener">Google Maps ↗</a>`:''}<button type="button" class="cbtn" data-a="cocok" style="${docKoord(d)?'background:#FFF500;border-color:#e3cf00;':''}font-weight:800">📍 ${r&&r.status!=='belum'?'Cocokkan ulang…':'Cocokkan koordinat…'}</button></div></div>`;
  }
  const session={};let cur=0,form=null;
  const state=d=>session[d.id]||pageStatus(d).state;
@@ -413,7 +415,7 @@ async function openPopup(){
   $('.fm').classList.remove('rise');void $('.fm').offsetWidth;$('.fm').classList.add('rise');
   const kg=$('.kgkw');kg.innerHTML=canKgk(d)?'<button class="kgk" data-a="kgk"><span style="font-size:20px">▤</span><span>Cek Gambar Konstruksi<small>Cocokkan gambar dengan Data Teknis, lalu isi otomatis</small></span></button>':'';
   renderCoord();
-  form=evalForm($('.ev'),d);
+  {const r=cocokRec();form=evalForm($('.ev'),d,docKoord(d)&&r?.narasi&&r.status!=='belum'?{suggest:{label:'Pakai hasil Cocokkan Koordinat'+(r.status==='kembali'?' (Tolak)':''),text:r.narasi,status:r.status==='kembali'?'Tolak':'Setuju'}}:{});}
   try{const f=await loadForm(d);if(docs[cur]!==d)return;$('.cv').innerHTML=f.pdf?`<iframe src="${esc(f.pdf)}" title="${esc(d.title)}"></iframe>`:'<div class="note">Pratinjau dokumen tidak tersedia. Gunakan ↗ Tab baru.</div>';}
   catch(e){if(docs[cur]===d)$('.cv').innerHTML=`<div class="note">${esc(e.message)}</div>`;}
  }
@@ -425,12 +427,12 @@ async function openPopup(){
   const a=e.target.closest('[data-a]')?.dataset.a;if(!a)return;
   if(a==='close')close();
   if(a==='kes'){openKesimpulan(docs,close);return;}
-  if(a==='kgk'){
+  if(a==='kgk'||a==='cocok'){
    const d=docs[cur];host.style.display='none';hidePanel(false);
    const back=e2=>{if(e2.source!==window||e2.origin!==location.origin||e2.data?.kind!=='AIRA_KGK_CLOSED')return;window.removeEventListener('message',back);
     if(!popupOpen)return;host.style.display='';hidePanel(true);const mm=$('.m');mm.style.animation='none';void mm.offsetWidth;mm.style.animation='';renderList();show(cur);};
    window.addEventListener('message',back);
-   window.postMessage({kind:'AIRA_KGK_OPEN',docId:d.viewId},location.origin);return;}
+   window.postMessage({kind:a==='cocok'?'AIRA_COCOK_OPEN':'AIRA_KGK_OPEN',docId:d.viewId,from:'evd'},location.origin);return;}
   if(a==='prev')show(cur-1);if(a==='next')show(cur+1);
   if(a==='tab'){const d=docs[cur];try{const f=await loadForm(d);if(f.pdf)window.open(f.pdf,'_blank');}catch(err){AIRA_MODAL.error(err.message,{source:SOURCE});}}
   if(a==='save'||a==='savenext'){

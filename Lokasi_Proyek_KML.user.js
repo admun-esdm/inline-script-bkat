@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.61
+// @version      1.62
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -763,6 +763,26 @@ async function bukaLampiran(item){
  if(!type)throw Error('Lampiran bukan PDF/gambar (mungkin sesi INLINE habis). Refresh INLINE lalu coba lagi.');
  const out={url:URL.createObjectURL(new Blob([bytes],{type})),type};LAMPIRAN_URL.set(item.id,out);return out;
 }
+// ---------- Hasil tombol Cocokkan Koordinat (script Cek Gambar Konstruksi), disimpan per nomor tracking ----------
+const PW=typeof unsafeWindow!=='undefined'?unsafeWindow:window;
+function cocokRec(){try{const t=clean(detail('Nomor Tracking'));return JSON.parse(PW.localStorage.getItem('aira-cocok:'+(t||PW.location.pathname))||'null');}catch{return null;}}
+function cocokGeoPoint(r){const n=v=>{const t=String(v??'').trim().replace(',','.');return /^-?\d{1,3}(\.\d+)?$/.test(t)?Number(t):NaN;};
+ if(!r?.geo)return null;let la=n(r.geo.lat),lo=n(r.geo.lng);if(!Number.isFinite(la)||!Number.isFinite(lo))return null;if(Math.abs(la)>90)[la,lo]=[lo,la];return [lo,la];}
+function cocokSection(){
+ const tampil=(body,el)=>{body.textContent='';const r=cocokRec();
+  const badge=!r||r.status==='belum'?{tone:'mid',text:'Belum dicocokkan dengan foto geotagging'+(r?.perpanjangan?' / SIPA Lama':'')}:r.status==='kembali'?{tone:'bad',text:'Tidak sesuai — berkas dikembalikan'}:{tone:'ok',text:'Sesuai foto geotagging'+(r.perpanjangan?' dan SIPA Lama':'')};
+  body.append(el('span','badge '+badge.tone,badge.text));
+  const f=v=>(v||0).toFixed(1).replace('.',',')+' m';
+  const baris=[];
+  if(r?.geo)baris.push('Foto geotagging: '+r.geo.lat+', '+r.geo.lng+(r.dGeo!=null?' (beda '+f(r.dGeo)+', toleransi 10 m)':''));
+  if(r?.sipa)baris.push('SIPA Lama: '+r.sipa.lat+', '+r.sipa.lng+(r.dSipa!=null?' (beda '+f(r.dSipa)+', toleransi 50 m)':''));
+  for(const b of baris){const d=el('div','line',b);d.style.marginTop='6px';body.append(d);}
+  if(r?.narasi){const d=el('div','line'+(r.status==='kembali'?' warn':''),r.narasi);d.style.marginTop='8px';body.append(d);}
+  const bar=el('div','retrybar');const b=el('button','b retry','📍 '+(r&&r.status!=='belum'?'Buka lagi':'Buka')+' Cocokkan Koordinat');b.type='button';b.onclick=()=>PW.postMessage({kind:'AIRA_COCOK_OPEN'},PW.location.origin);bar.append(b);body.append(bar);
+  const ket=el('div','line muted','Koordinat pemohon tidak diubah; jarak antarsumur memakai koordinat foto geotagging bila sudah diisi.');body.append(ket);};
+ return {title:'Koordinat sumur (Cocokkan Koordinat)',custom:(body,el)=>{tampil(body,el);
+  const dengar=e=>{if(!body.isConnected){PW.removeEventListener('message',dengar);return;}if(e.origin!==PW.location.origin||e.data?.kind!=='AIRA_COCOK_HASIL')return;tampil(body,el);};PW.addEventListener('message',dengar);}};
+}
 async function sipaSection(point,nama,well){
  const nomor=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},target=nomor(well?.name);
  let cand=null,info='';
@@ -1078,10 +1098,8 @@ function showReport(sections,plain,fill){
    else if(m.tunggal)info.push('tidak ada kepemilikan sumur lebih dari satu untuk '+m.nama+' di Form Data Teknis Evaluator');
    else if(m.info&&m.lain)info.push(m.nama+' memiliki '+m.lain+' sumur lain di Form Data Teknis Evaluator (terdekat '+m.terdekat+' dari sumur yang dimohonkan)');
    else if(m.m)info.push('jarak dengan sumur lain milik perusahaan memenuhi jarak minimal '+m.m+' meter ('+m.zona+')');}
-  const sp=find('^koordinat sipa');
-  if(sp?.state){const d=sp.state.d.toFixed(1).replace('.',',');
-   if(!sp.state.ok)issues.push('Koordinat sumur pada data teknis berselisih '+d+' m dengan koordinat pada SIPA yang diperpanjang, melebihi toleransi '+TOLERANSI_SIPA_M+' m. Mohon koordinat data teknis dan foto geotagging disesuaikan dengan sumur pada SIPA.');
-   else info.push('koordinat data teknis sesuai dengan SIPA yang diperpanjang (selisih '+d+' m, toleransi '+TOLERANSI_SIPA_M+' m)');}
+  {const r=cocokRec();if(r?.status==='kembali'&&r.narasi)issues.push(r.narasi);
+   else if(r?.status==='sesuai')info.push('koordinat sumur sesuai dengan foto geotagging'+(r.perpanjangan?' dan SIPA lama yang diperpanjang':''));}
   const head='Berdasarkan hasil pengecekan lokasi '+(sections.subtitle||'sumur').replace(/^Sumur /,'sumur ').replace(/ · Bujur /,' (Bujur ').replace(/ · Lintang /,', Lintang ')+(/Bujur/.test(sections.subtitle||'')?')':'');
   const lokasi=[admLine,catLine].filter(Boolean).join('; ');
   if(issues.length)return {bad:true,text:head+', permohonan perlu diperbaiki dengan catatan:\n'+issues.map((x,k)=>(k+1)+'. '+x).join('\n')+(lokasi?'\nLokasi sumur: '+lokasi+'.':'')};
@@ -1238,11 +1256,11 @@ check.onclick=async()=>{
    const yearsOf=o=>{const v=o&&o['Masa Berlaku (tahun)'];return v!=null&&/^\d+$/.test(clean(v))?Number(clean(v)):ADVICE.years;};
    fill={plan,warnings,preview:async()=>[...await fillFrame(plan,false),...(ADVICE.years?masaRows(ADVICE.years,false):[])],apply:async overrides=>[...await fillFrame({...plan,overrides:overrides||{}},true),...(ADVICE.years?masaRows(yearsOf(overrides),true):[])]};
   }
-  let jarak=null;
-  if(!well.imbuhan){check.textContent='Mengecek jarak sumur…';try{jarak=await ukur('Jarak antarsumur',jarakSection(point,pemohon,region,well));}catch(err){jarak={title:'Jarak antarsumur',badge:{tone:'mid',text:'Belum dapat dicek'},lines:[err.message]};}}
-  let sipa=null;
-  if(!well.imbuhan&&!well.setuju&&adviceType().type==='Perpanjangan'){check.textContent='Mengecek koordinat SIPA…';try{sipa=await ukur('Koordinat SIPA',sipaSection(point,pemohon,well));}catch(err){sipa={title:'Koordinat SIPA (Perpanjangan)',lines:['Belum dapat dicek: '+err.message]};}}
-  const plainAll=plain+(sipa?'\n\nKOORDINAT SIPA (PERPANJANGAN)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  No. Registrasi | Sumur | Jarak | Debit Akhir (m³/hari) | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
+  let jarak=null;const geoP=cocokGeoPoint(cocokRec());
+  if(!well.imbuhan){check.textContent='Mengecek jarak sumur…';try{jarak=await ukur('Jarak antarsumur',jarakSection(geoP||point,pemohon,region,well));
+   if(jarak?.lines)jarak.lines.unshift(geoP?'Jarak dihitung dari koordinat foto geotagging ('+geoP[1]+', '+geoP[0]+') hasil Cocokkan Koordinat.':'Jarak dihitung dari koordinat data teknis; koordinat foto geotagging belum diisi di Cocokkan Koordinat.');}catch(err){jarak={title:'Jarak antarsumur',badge:{tone:'mid',text:'Belum dapat dicek'},lines:[err.message]};}}
+  const sipa=cocokSection(),cr=cocokRec();sipa.lines=[cr?.narasi||'Koordinat belum dicocokkan (tombol Cocokkan Koordinat).'];
+  const plainAll=plain+(sipa?'\n\nKOORDINAT SUMUR (COCOKKAN KOORDINAT)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  No. Registrasi | Sumur | Jarak | Debit Akhir (m³/hari) | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
   const dt=x=>(x/1000).toFixed(1).replace('.',',')+' s';
   const waktu='Waktu cek '+dt(performance.now()-T0)+' — '+Object.entries(T).map(([k,v])=>k+' '+dt(v)).join(' · ');
   showReport({waktu,who:pemohon,meta,subtitle:'Sumur '+(well.name||'—')+' · Bujur '+point[0]+' · Lintang '+point[1],items:[
