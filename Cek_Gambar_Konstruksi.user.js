@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.6.11
+// @version      1.6.12
 // @description  Pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -213,6 +213,14 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
    const k=/^(latitude|lintang)/.test(r.label)?'lat':/^(longitude|bujur)/.test(r.label)?'lng':'';
    if(k&&!out[k])out[k]=rowValue(root,r.label).replace(/\s*dalam decimal degree.*$/i,'');
   }
+  // Persetujuan: satu baris "Koordinat Sumur" berisi "lintang, bujur" (mis. -6.898654, 107.513995).
+  if(!out.lat||!out.lng)for(const r of rows(root)){
+   if(/evaluator/.test(r.label)||!/^koordinat( sumur| lokasi| titik)?/.test(r.label))continue;
+   const txt=[...r.cell.querySelectorAll('input,textarea')].map(x=>x.value||x.getAttribute('coord')||'').join(' ')+' '+(r.cell.textContent||'').replace(/contoh\s*:.*$/i,'');
+   const nums=(txt.match(/-?\d{1,3}\.\d{3,}/g)||[]);if(nums.length<2)continue;
+   let [x,y]=nums;if(Math.abs(+x)>90&&Math.abs(+y)<=90)[x,y]=[y,x];
+   out.lat=out.lat||x;out.lng=out.lng||y;break;
+  }
   return out;
  }
  function nameOfPerson(root){
@@ -233,7 +241,7 @@ if(location.hostname==='formgen-perizinan.esdm.go.id'){
     if(!el){fields.push({key,missing:true});continue;}
     fields.push({key,el,label:labelOf(el,label),current:el.tagName==='SELECT'?'':(empty(valueOf(el))?'':valueOf(el)),select:el.tagName==='SELECT',pemohon:rowValue(single,label,el),options:el.tagName==='SELECT'?[...el.options].map(o=>clean(o.textContent)).filter(t=>!empty(t)):null});
    }
-   return {kind:setuju?'setuju':'imbuhan',nama:nameOfPerson(single),coord:coordOf(single),fields};
+   return {kind:setuju?'setuju':'imbuhan',nama:nameOfPerson(single),coord:(()=>{const c=coordOf(single);return c.lat&&c.lng?c:coordOf(document.body);})(),fields};
   }
   if(!found.length)throw Error('Formulir Data Teknis evaluator tidak ditemukan pada halaman ini.');
   if(found.length>1)throw Error('Lebih dari satu formulir evaluator terbuka; buka satu Data Teknis saja.');
