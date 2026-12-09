@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.56
+// @version      1.57
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -479,9 +479,13 @@ function scaleLookup(data){return new Promise((resolve,reject)=>{
  const timer=setTimeout(()=>done(null,'Database belum merespons. Pastikan script Data Lengkap dan Apps Script versi revisi aktif.'),50000);
  document.addEventListener('INLINE_SCALE_RESPONSE',handler);document.dispatchEvent(new CustomEvent('INLINE_SCALE_REQUEST',{detail:JSON.stringify({nonce,data})}));
 });}
+// Hasil skala usaha disimpan 10 menit di halaman (dipakai pramuat & klik ulang); hasil gagal tidak disimpan.
+const SKALA_CACHE=new Map();
+function scaleLookupCached(d){const k=JSON.stringify(d),h=SKALA_CACHE.get(k);if(h&&Date.now()-h.t<600000)return h.p;
+ const p=scaleLookup(d);SKALA_CACHE.set(k,{t:Date.now(),p});p.then(r=>{if(!r||!/^(found|none)$/.test(r.status))SKALA_CACHE.delete(k);},()=>SKALA_CACHE.delete(k));return p;}
 async function scaleSummary(company){
  const d=readScaleData();if(!d.company)d.company=company||'';
- try{const r=await scaleLookup(d);
+ try{const r=await scaleLookupCached(d);
   if(r.status==='found')return 'Skala usaha tercatat di Database Izin Air Tanah: '+r.scale+'\nPencocokan: '+r.match+' | KBLI: '+r.codes.join(', ')+' | Baris: '+r.rows.join(', ');
   if(r.status==='none')return 'Skala usaha tercatat di Database Izin Air Tanah: tidak ditemukan untuk identitas + KBLI yang cocok.\n'+(r.message?r.message+'\n':'')+scaleCalculate(d);
   return 'Skala usaha tercatat di Database Izin Air Tanah: perlu pemeriksaan manual.\n'+r.message;
@@ -652,7 +656,7 @@ function jarakMeter(a,b){const R=6371008.8,rad=x=>x*Math.PI/180,dLat=rad(b[1]-a[
 const angkaKoord=v=>{const m=String(v??'').replace(/\s/g,'').replace(/,(?=\d)/,'.').match(/-?\d+(?:\.\d+)?/);const n=m?Number(m[0]):NaN;return Number.isFinite(n)?n:NaN;};
 const CARI_CACHE=new Map();
 function cariSumurPerusahaan(nama){
- const key=String(nama||'').toLowerCase().trim(),hit=CARI_CACHE.get(key);if(hit&&Date.now()-hit.t<60000)return hit.p;
+ const key=String(nama||'').toLowerCase().trim(),hit=CARI_CACHE.get(key);if(hit&&Date.now()-hit.t<300000)return hit.p;
  const p=cariSumurPerusahaanBaru(nama);CARI_CACHE.set(key,{t:Date.now(),p});p.then(r=>{if(!r.ok)CARI_CACHE.delete(key);});return p;
 }
 function cariSumurPerusahaanBaru(nama){
@@ -855,7 +859,7 @@ function showReport(sections,plain,fill){
  .muted{color:#667085;font-size:12.5px}
  .badge{display:inline-block;padding:5px 12px;border-radius:999px;font-weight:700}
  .sg{display:grid;gap:6px;margin:8px 0}.pdfbar{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}button.b.pdfb{padding:7px 14px;font-size:13px}button.b.pdfb.gh{background:#fff}.pdfn{font-size:12.5px;color:#667085;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pdfv{margin-top:8px;height:460px;border:1px solid #eee7a0;border-radius:10px;overflow:hidden;background:#525659;color:#fff;font-size:13px}.pdfv[hidden]{display:none}.pdfv iframe{width:100%;height:100%;border:0}.pdfv img{max-width:100%;display:block;margin:auto;background:#fff}.sr{display:grid;grid-template-columns:170px 1fr 1fr;gap:8px;align-items:center}.sl{font-weight:700;color:#5c4f00;font-size:13px}.sv{font:600 13.5px Consolas,monospace;background:#f9fafb;border:1px solid #eaecf0;border-radius:8px;padding:7px 10px}.si{font:600 13.5px Consolas,monospace;border:1px solid #d0d5dd;border-radius:8px;padding:7px 10px;outline:0;min-width:0}.si:focus{border-color:#c4b500;box-shadow:0 0 0 3px rgba(255,245,0,.35)}.line.muted{color:#667085;font-size:12.5px;margin-top:6px}
- .retrybar{margin-top:10px}button.b.retry{padding:7px 14px;font-size:13px}.jmapbox{margin-top:10px;border:1px solid #eee7a0;border-radius:10px;overflow:hidden}.jmapbox>summary{cursor:pointer;padding:8px 12px;font-weight:700;font-size:13px;background:#fffbd6;color:#5c4f00}.jmapw{position:relative;background:#1d2939}.jmap{display:block;width:100%;height:auto;user-select:none}.jctl{position:absolute;top:10px;left:10px;display:flex;flex-direction:column;gap:4px}.jctl button{all:unset;box-sizing:border-box;min-width:30px;height:30px;padding:0 8px;text-align:center;line-height:30px;background:#fff;color:#101828;font:700 14px system-ui;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}.jctl button.jly{font-size:11.5px;font-weight:600}.jctl button.on{background:#fff500}.jtip{position:absolute;z-index:3;max-width:220px;background:rgba(16,24,40,.94);color:#fff;font:12px/1.45 system-ui;padding:7px 9px;border-radius:7px;pointer-events:none}.jatt{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.75);color:#344054;font:10px system-ui;padding:1px 5px}.jmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#fffaeb;color:#93370d;border:1px solid #fedf89;font:12px system-ui;padding:6px 10px;border-radius:6px;max-width:70%}.jleg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 12px;font-size:12px;color:#475467;border-top:1px solid #f2f4f7}.jleg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 6px;vertical-align:-1px}.jbtn{all:unset;cursor:pointer;padding:5px 10px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#101828;font:600 12px system-ui}.jbtn:hover{background:#fffbd6}.jlg{color:#667085}.jt th.srt{cursor:pointer;user-select:none}.jt th.srt:hover{background:#fff3a3}.jt th .sic{margin-left:4px;font-size:10px;color:#b8a900}.jt th.on .sic{color:#5c4f00}.jls,.jld{display:inline-block;width:22px;height:0;border-top:2.5px solid #12b76a;margin:0 4px 0 8px;vertical-align:3px}.jld{border-top:2px dashed #06aed4}.jctl button.jan{margin-top:6px}.jt td:nth-child(3){white-space:normal;min-width:110px;max-width:170px}.jt td:nth-child(4){white-space:normal;min-width:90px}.jt th{white-space:normal!important;vertical-align:bottom}.jt2{margin-top:10px}.jt2>summary{cursor:pointer;font-size:13px;font-weight:700;color:#667085;padding:6px 0}.jt tr.jx td{color:#98a2b3;background:#fafafa}.jt{margin-top:10px;overflow:auto;max-height:340px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:separate!important;border-spacing:0;width:100%;font-size:12.5px;table-layout:auto;border:0;border-radius:0;overflow:visible!important}.jt th{box-shadow:inset 0 -1px 0 #eee7a0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 8px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:6px 8px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
+ .retrybar{margin-top:10px}button.b.retry{padding:7px 14px;font-size:13px}.jmapbox{margin-top:10px;border:1px solid #eee7a0;border-radius:10px;overflow:hidden}.jmapbox>summary{cursor:pointer;padding:8px 12px;font-weight:700;font-size:13px;background:#fffbd6;color:#5c4f00}.jmapw{position:relative;background:#1d2939}.jmap{display:block;width:100%;height:auto;user-select:none}.jctl{position:absolute;top:10px;left:10px;display:flex;flex-direction:column;gap:4px}.jctl button{all:unset;box-sizing:border-box;min-width:30px;height:30px;padding:0 8px;text-align:center;line-height:30px;background:#fff;color:#101828;font:700 14px system-ui;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}.jctl button.jly{font-size:11.5px;font-weight:600}.jctl button.on{background:#fff500}.jtip{position:absolute;z-index:3;max-width:220px;background:rgba(16,24,40,.94);color:#fff;font:12px/1.45 system-ui;padding:7px 9px;border-radius:7px;pointer-events:none}.jatt{position:absolute;right:0;bottom:0;background:rgba(255,255,255,.75);color:#344054;font:10px system-ui;padding:1px 5px}.jmsg{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:#fffaeb;color:#93370d;border:1px solid #fedf89;font:12px system-ui;padding:6px 10px;border-radius:6px;max-width:70%}.jleg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:8px 12px;font-size:12px;color:#475467;border-top:1px solid #f2f4f7}.jleg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 4px 0 6px;vertical-align:-1px}.jbtn{all:unset;cursor:pointer;padding:5px 10px;border:1px solid #d0d5dd;border-radius:7px;background:#fff;color:#101828;font:600 12px system-ui}.jbtn:hover{background:#fffbd6}.jlg{color:#667085}.waktu{font-size:11.5px;color:#98a2b3;text-align:right;padding:2px 4px 6px}.jt th.srt{cursor:pointer;user-select:none}.jt th.srt:hover{background:#fff3a3}.jt th .sic{margin-left:4px;font-size:10px;color:#b8a900}.jt th.on .sic{color:#5c4f00}.jls,.jld{display:inline-block;width:22px;height:0;border-top:2.5px solid #12b76a;margin:0 4px 0 8px;vertical-align:3px}.jld{border-top:2px dashed #06aed4}.jctl button.jan{margin-top:6px}.jt td:nth-child(3){white-space:normal;min-width:110px;max-width:170px}.jt td:nth-child(4){white-space:normal;min-width:90px}.jt th{white-space:normal!important;vertical-align:bottom}.jt2{margin-top:10px}.jt2>summary{cursor:pointer;font-size:13px;font-weight:700;color:#667085;padding:6px 0}.jt tr.jx td{color:#98a2b3;background:#fafafa}.jt{margin-top:10px;overflow:auto;max-height:340px;border:1px solid #eee7a0;border-radius:10px}.jt table{border-collapse:separate!important;border-spacing:0;width:100%;font-size:12.5px;table-layout:auto;border:0;border-radius:0;overflow:visible!important}.jt th{box-shadow:inset 0 -1px 0 #eee7a0}.jt td{word-break:normal}.jt th{background:#fffbd6;text-align:left;padding:7px 8px;font-weight:800;color:#5c4f00;white-space:nowrap;position:sticky;top:0;z-index:1}.jt td{padding:6px 8px;border-top:1px solid #f2ecb8;white-space:nowrap}.jt tr.w td{background:#fef3f2;color:#b42318;font-weight:700}.jt tr.g td{background:#ecfdf3;color:#067647}
  .ok{background:#ecfdf3;color:#067647}.mid{background:#fffaeb;color:#93370d}.info{background:#eff8ff;color:#175cd3}.bad{background:#fef3f2;color:#b42318}
  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:8px}
  .card{border:1px solid #e3d64a;border-radius:14px;padding:12px 14px;background:linear-gradient(180deg,#fffbd1,#fff);transition:transform .18s cubic-bezier(.2,.9,.3,1.3),box-shadow .18s}
@@ -909,6 +913,7 @@ function showReport(sections,plain,fill){
  root.querySelector('.who').textContent=sections.who||'';
  root.querySelector('.meta').textContent=sections.meta||'';
  for(const k of ['who','meta'])if(!sections[k])root.querySelector('.'+k).remove();
+ if(sections.waktu)setTimeout(()=>main.append(el('div','waktu','⏱ '+sections.waktu)),0);
  for(const sec of sections.items){
   const box=el('section');box.append(el('h3',null,sec.title));const body=el('div','body');box.append(body);
   // Isi bagian digambar lewat draw() agar bisa digambar ulang saat tombol "Coba lagi" diklik.
@@ -1148,12 +1153,22 @@ function showReport(sections,plain,fill){
 const check=document.createElement('button');check.type='button';check.textContent='Cek Lokasi Sumur';
 check.style.cssText='position:fixed;right:25px;bottom:270px;z-index:99999;background:#a65e0a;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';
 document.body.append(check);
+// Pramuat data dari Apps Script (sumur perusahaan & skala usaha) saat halaman dibuka, agar klik Cek Lokasi Sumur tinggal menampilkan hasil.
+const pramuat=async()=>{try{if(check.style.display==='none'||check.disabled)return;let well=null;try{well=readWell(document);}catch{}
+ if(!well){const r=(await Promise.all([...document.querySelectorAll('iframe[src]')].map(f=>readFrame(f,true).catch(()=>null)))).filter(Boolean);if(r.length!==1)return;well=r[0];}
+ if(!well||well.imbuhan)return;let pc='';try{pc=readScaleData().company;}catch{}pc=pc||well.company||'';
+ if(clean(pc))cariSumurPerusahaan(pc);
+ if(!well.setuju)scaleSummary(well.company).catch(()=>{});}catch(e){}};
+setTimeout(pramuat,3000);setTimeout(pramuat,12000);
  // Dewatering memakai daftar banyak sumur; Cek Lokasi Sumur belum mendukungnya, jadi tombol disembunyikan.
  const checkVis=()=>{check.style.display=/dewatering/i.test(detail('Jenis Izin'))?'none':'';};checkVis();setTimeout(checkVis,1500);setTimeout(checkVis,4000);
 check.onclick=async()=>{
  check.disabled=true;check.textContent='Mengecek lokasi…';
  try{
-  let rows=[],projectError="";try{rows=await locations();}catch(e){projectError=e.message;}
+  // Semua pengecekan dijalankan bersamaan; waktu tiap bagian dicatat di bawah hasil.
+  const T0=performance.now(),T={};const ukur=(k,p)=>{const s0=performance.now();return Promise.resolve(p).finally(()=>{T[k]=performance.now()-s0;});};
+  const locP=ukur('Lokasi OSS',locations());locP.catch(()=>{});
+  let rows=[],projectError="";
   let well=readWell(document);
   if(!well){
    const results=(await Promise.all([...document.querySelectorAll('iframe[src]')].map(f=>readFrame(f,true)))).filter(Boolean);
@@ -1163,7 +1178,8 @@ check.onclick=async()=>{
   const point=wellPoint(well);
   // Mulai cari sumur perusahaan sejak awal (paralel dengan cek wilayah), hasilnya dipakai bagian Jarak antarsumur.
   if(!well.imbuhan){let pc='';try{pc=readScaleData().company;}catch{}pc=pc||well.company||'';if(clean(pc))cariSumurPerusahaan(pc);}
-  const [region,scale]=await Promise.all([regionLookup(point,false,well.screen,well.kedalaman),well.imbuhan?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Sumur Pantau/Imbuhan.'):well.setuju?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Air Tanah.'):scaleSummary(well.company)]);
+  const [region,scale]=await Promise.all([ukur('Wilayah & CAT',regionLookup(point,false,well.screen,well.kedalaman)),ukur('Skala usaha',well.imbuhan?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Sumur Pantau/Imbuhan.'):well.setuju?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Air Tanah.'):scaleSummary(well.company))]);
+  try{rows=await locP;}catch(e){projectError=e.message;}
   const missingProject=rows.length>0&&rows.every(r=>noProjectData(r.raw));
   let results=[];try{results=rows.filter(r=>!noProjectData(r.raw)).map((r,i)=>{const ring=polygonPoints(r.raw);let status=pointInPolygon(point,ring),dist=null;if(status==='outside'){dist=jarakKeBatas(point,ring);if(dist<=TOLERANSI_PROYEK_M)status='near';}return {name:r.id&&r.id!=='-'?r.id:'Lokasi '+(i+1),status,dist};});}catch(e){projectError=e.message;}
   const overall=projectError?'Lokasi proyek belum dapat dicek: '+projectError:missingProject?'Tidak ada data lokasi usaha pada OSS':results.some(r=>r.status==='inside')?'Lokasi sumur berada di dalam data lokasi proyek usaha':results.some(r=>r.status==='boundary'||r.status==='near')?'Lokasi sumur berada di dalam data lokasi proyek usaha':'Lokasi sumur berada di luar data lokasi proyek usaha';
@@ -1212,11 +1228,13 @@ check.onclick=async()=>{
    fill={plan,warnings,preview:async()=>[...await fillFrame(plan,false),...(ADVICE.years?masaRows(ADVICE.years,false):[])],apply:async overrides=>[...await fillFrame({...plan,overrides:overrides||{}},true),...(ADVICE.years?masaRows(yearsOf(overrides),true):[])]};
   }
   let jarak=null;
-  if(!well.imbuhan){check.textContent='Mengecek jarak sumur…';try{jarak=await jarakSection(point,pemohon,region,well);}catch(err){jarak={title:'Jarak antarsumur',badge:{tone:'mid',text:'Belum dapat dicek'},lines:[err.message]};}}
+  if(!well.imbuhan){check.textContent='Mengecek jarak sumur…';try{jarak=await ukur('Jarak antarsumur',jarakSection(point,pemohon,region,well));}catch(err){jarak={title:'Jarak antarsumur',badge:{tone:'mid',text:'Belum dapat dicek'},lines:[err.message]};}}
   let sipa=null;
-  if(!well.imbuhan&&!well.setuju&&adviceType().type==='Perpanjangan'){check.textContent='Mengecek koordinat SIPA…';try{sipa=await sipaSection(point,pemohon,well);}catch(err){sipa={title:'Koordinat SIPA (Perpanjangan)',lines:['Belum dapat dicek: '+err.message]};}}
+  if(!well.imbuhan&&!well.setuju&&adviceType().type==='Perpanjangan'){check.textContent='Mengecek koordinat SIPA…';try{sipa=await ukur('Koordinat SIPA',sipaSection(point,pemohon,well));}catch(err){sipa={title:'Koordinat SIPA (Perpanjangan)',lines:['Belum dapat dicek: '+err.message]};}}
   const plainAll=plain+(sipa?'\n\nKOORDINAT SIPA (PERPANJANGAN)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  No. Registrasi | Sumur | Jarak | Debit Akhir (m³/hari) | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
-  showReport({who:pemohon,meta,subtitle:'Sumur '+(well.name||'—')+' · Bujur '+point[0]+' · Lintang '+point[1],items:[
+  const dt=x=>(x/1000).toFixed(1).replace('.',',')+' s';
+  const waktu='Waktu cek '+dt(performance.now()-T0)+' — '+Object.entries(T).map(([k,v])=>k+' '+dt(v)).join(' · ');
+  showReport({waktu,who:pemohon,meta,subtitle:'Sumur '+(well.name||'—')+' · Bujur '+point[0]+' · Lintang '+point[1],items:[
    {title:'Lokasi proyek (OSS)',badge:{tone,text:overallShown},lines:projNote&&!well.imbuhan&&!well.setuju?[projNote]:[],retryAll:!!projectError&&!well.imbuhan&&!well.setuju},
    ...regionSections(region.summary).map(x=>x.lines.some(l=>/belum dapat|gagal|tidak merespons|terlalu lama/i.test(l))?{...x,retryAll:true}:x),
    ...(sipa?[sipa]:[]),
