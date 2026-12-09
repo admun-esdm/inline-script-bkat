@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.59
+// @version      1.60
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -770,7 +770,11 @@ async function sipaSection(point,nama,well){
   if(r.ok){const tracking=clean(detail('Nomor Tracking'));
    const rows=(r.rows||[]).filter(w=>clean(w.tracking)!==tracking&&Number.isFinite(angkaKoord(w.lng))&&Number.isFinite(angkaKoord(w.lat)));
    const same=target==null?[]:rows.filter(w=>nomor(w.sumur)===target);
-   cand=same.sort((a,b)=>b.row-a.row)[0]||null;
+   // Utamakan sumur bernomor sama yang berjarak <= 50 m dari sumur yang dimohonkan (data terbaru); bila tidak ada, yang terdekat.
+   // Sumur bernomor sama tetapi jauh kemungkinan salah nomor urut, jadi tidak dipakai lebih dulu.
+   const jr=w=>jarakMeter(point.map(Number),[angkaKoord(w.lng),angkaKoord(w.lat)]);
+   const dekat=same.filter(w=>jr(w)<=SAMA_MAKS).sort((a,b)=>b.row-a.row);
+   cand=dekat[0]||same.sort((a,b)=>jr(a)-jr(b)||b.row-a.row)[0]||null;
    info=cand?'Koordinat SIPA diisi dari Form Data Teknis Evaluator baris '+cand.row+' ('+(clean(cand.sumur)||'sumur')+(clean(cand.reg)&&!/^0$/.test(clean(cand.reg))?', No. Registrasi '+clean(cand.reg):'')+(cand.jenis?', '+cand.jenis:'')+(cand.tanggal?', evaluasi '+cand.tanggal:'')+'). Cocokkan dengan PDF SIPA Lama.':'Sumur '+(well?.name||'ini')+' belum ditemukan di Form Data Teknis Evaluator. Ketik koordinat dari PDF SIPA Lama.';
   }else{info='Pencarian di Form Data Teknis Evaluator gagal ('+r.message+'). Ketik koordinat dari PDF SIPA Lama.';var gagalCari=true;}
  }else info='Nama perusahaan belum terbaca. Ketik koordinat dari PDF SIPA Lama.';
