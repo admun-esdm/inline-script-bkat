@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.20
+// @version      3.21
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -374,15 +374,16 @@ function jarakSumurTeks({nama,lng,lat,tracking,sumur,perpanjangan,desa,kecamatan
     const R=6371008.8,rad=x=>x*Math.PI/180,num=v=>Number(String(v??'').trim().replace(',','.'));
     const dist=(a,b)=>{const dLat=rad(b[1]-a[1]),dLng=rad(b[0]-a[0]);const h=Math.sin(dLat/2)**2+Math.cos(rad(a[1]))*Math.cos(rad(b[1]))*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
     const no=w=>{const m=String(w||'').match(/(\d+)/);return m?Number(m[1]):null;},ini=no(sumur); // sumur yang sama (nomor sama) tidak dihitung, untuk semua jenis izin
-    const list=[];
+    const list=[];let jauh=0;
     for(const w of j.rows||[]){if(tracking&&clean(w.tracking)===clean(tracking))continue;const ak=v=>String(v||'').toLowerCase().replace(/^\s*(desa\s*\/\s*kelurahan|desa|kelurahan|kel\.?|kecamatan|kec\.?)\s+/,'').replace(/[^a-z0-9]/g,'');const beda=(a,b)=>ak(a)&&ak(b)&&ak(a)!==ak(b);
      if(ini!=null&&no(w.sumur)===ini&&!beda(kecamatan,w.kecamatan)&&!beda(desa,w.desa))continue; // nomor sama + lokasi sama = sumur yang sama
      const p=[num(w.lng),num(w.lat)];if(!p.every(Number.isFinite)||Math.abs(p[0])>180||Math.abs(p[1])>90)continue;
-     const d=dist([+lng,+lat],p);if(d<5)continue;list.push({n:clean(w.sumur)||'Baris '+w.row,d});}
+     const d=dist([+lng,+lat],p);if(d<5)continue;if(d>1000){jauh++;continue;} // > 1 km = lokasi usaha lain, tidak dihitung
+     list.push({n:clean(w.sumur)||'Baris '+w.row,d});}
     list.sort((a,b)=>a.d-b.d);
     const t=d=>d>=1000?(d/1000).toFixed(2).replace('.',',')+' km':Math.round(d)+' m';
     const asal=clean(sumur)||'sumur yang dimohonkan';
-    resolve({text:list.length?list.map((w,i)=>(i?'jarak ':'Jarak ')+asal+' ke '+w.n+' adalah '+t(w.d)).join(', ')+'.':'Tidak ada kepemilikan sumur lebih dari satu untuk '+clean(nama)+'.',count:list.length});},
+    resolve({text:list.length?list.map((w,i)=>(i?'jarak ':'Jarak ')+asal+' ke '+w.n+' adalah '+t(w.d)).join(', ')+'.':jauh?'Tidak ada sumur lain milik '+clean(nama)+' dalam radius 1 km.':'Tidak ada kepemilikan sumur lebih dari satu untuk '+clean(nama)+'.',count:list.length});},
    onerror:()=>resolve({error:'Koneksi ke Apps Script gagal.'}),ontimeout:()=>resolve({error:'Pencarian sumur terlalu lama.'})});
  });
 }
