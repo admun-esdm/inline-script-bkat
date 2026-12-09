@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.57
+// @version      1.58
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -663,7 +663,7 @@ function cariSumurPerusahaanBaru(nama){
  return new Promise(res=>{
   const W=typeof unsafeWindow!=='undefined'?unsafeWindow:window,nonce=Math.random().toString(36).slice(2)+Date.now();
   const h=e=>{if(e.origin!==location.origin||!e.data||e.data.kind!=='AIRA_SUMUR_HASIL'||e.data.nonce!==nonce)return;clearTimeout(t);W.removeEventListener('message',h);res(e.data);};
-  const t=setTimeout(()=>{W.removeEventListener('message',h);res({ok:false,message:'Script "Lampiran & Data Lengkap" tidak merespons. Pastikan versi 3.12 terpasang dan token sudah diisi.'});},35000);
+  const t=setTimeout(()=>{W.removeEventListener('message',h);res({ok:false,message:'Script "Lampiran & Data Lengkap" tidak merespons. Pastikan versi 3.22 terpasang dan token sudah diisi.'});},95000);
   W.addEventListener('message',h);W.postMessage({kind:'AIRA_SUMUR_CARI',nonce,nama},location.origin);
  });
 }
