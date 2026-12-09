@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.54
+// @version      1.55
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -656,11 +656,12 @@ async function jarakSection(point,nama,region,well){
  const lokasiSama=w=>{const k1=admKey(areaNow.kecamatan),k2=admKey(w.kecamatan);if(k1&&k2&&k1!==k2)return false;const d1=admKey(areaNow.desa),d2=admKey(w.desa);if(d1&&d2&&d1!==d2)return false;return true;};
  const area=region?.area||region?.options?.[0]?.area,zone=String(region?.depth?.zone||region?.options?.[0]?.depth?.zone||'').replace(/^zona\s+/i,'');
  let aturan=jarakAturan(area?.cat,zone);
- // CAT selain Jakarta dan Serang-Tangerang: tidak ada jarak minimal; tampilkan kepemilikan dan jarak sumur produksi perusahaan yang sama.
- if(!aturan){if(!clean(area?.cat))return null;aturan={m:null,kep:'',info:true};}
+ // CAT selain Jakarta dan Serang-Tangerang (belum ada Kepmen jarak): batas evaluasi 100 m dari sumur yang dimohonkan.
+ if(!aturan){if(!clean(area?.cat))return null;aturan={m:100,kep:'',umum:true};}
  const sec={title:'Jarak antarsumur',lines:[]};
  const batas=aturan.m?'Zona '+zone+' CAT '+area.cat+': Jarak antarsumur minimal '+aturan.m+' meter':'Zona '+(zone||'?')+' CAT '+area.cat+': Jarak antarsumur mengacu peraturan perundang-undangan';
- if(!aturan.info)sec.lines.push(batas+' ('+aturan.kep+').');
+ if(aturan.umum)sec.lines.push('CAT '+area.cat+': Jarak antarsumur minimal 100 meter dari sumur yang dimohonkan (batas evaluasi untuk CAT selain CAT Jakarta dan CAT Serang-Tangerang).');
+ else if(!aturan.info)sec.lines.push(batas+' ('+aturan.kep+').');
  if(!clean(nama)){sec.badge={tone:'mid',text:'Nama perusahaan belum terbaca'};return sec;}
  const r=await cariSumurPerusahaan(nama);
  if(!r.ok){sec.badge={tone:'mid',text:'Belum dapat dicek'};sec.lines.push('Pencarian di Form Data Teknis Evaluator gagal: '+r.message);sec.retry=()=>jarakSection(point,nama,region,well);return sec;}
@@ -1038,7 +1039,7 @@ function showReport(sections,plain,fill){
   const kaw=find('^kawasan');if(kaw&&(kaw.lines||[]).some(l=>/Ya, masuk zona bebas/i.test(l)))issues.push('Lokasi sumur berada di Zona Bebas Air Tanah.');
   const jar=find('^jarak antarsumur');
   if(jar?.meta){const m=jar.meta;
-   if(m.near.length)issues.push('Terdapat '+m.near.length+' sumur milik '+m.nama+' yang memiliki jarak kurang dari '+m.m+' meter dengan sumur yang dimohonkan ('+m.near.map(x=>x.n+': '+x.d+' m').join('; ')+'), tidak sesuai ketentuan jarak antarsumur '+m.zona+' ('+m.kep+'). Mohon titik sumur disesuaikan.');
+   if(m.near.length)issues.push('Terdapat '+m.near.length+' sumur milik '+m.nama+' yang memiliki jarak kurang dari '+m.m+' meter dengan sumur yang dimohonkan ('+m.near.map(x=>x.n+': '+x.d+' m').join('; ')+'), tidak sesuai ketentuan jarak antarsumur '+m.zona+(m.kep?' ('+m.kep+')':'')+'. Mohon titik sumur disesuaikan.');
    else if(m.radius)info.push('tidak ada sumur lain milik '+m.nama+' dalam radius 1 km');
    else if(m.tunggal)info.push('tidak ada kepemilikan sumur lebih dari satu untuk '+m.nama+' di Form Data Teknis Evaluator');
    else if(m.info&&m.lain)info.push(m.nama+' memiliki '+m.lain+' sumur lain di Form Data Teknis Evaluator (terdekat '+m.terdekat+' dari sumur yang dimohonkan)');
