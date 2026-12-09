@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.3.1
+// @version      1.3.2
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -399,7 +399,7 @@ async function openPopup(){
   // Koordinat yang dipakai: hasil penyesuaian dengan foto geotagging (bila sudah dicocokkan); isian pemohon hanya pembanding.
   const pakaiGeo=!!(r?.geo&&num(r.geo.lat)&&num(r.geo.lng)),la=num(pakaiGeo?r.geo.lat:c.lat),lo=num(pakaiGeo?r.geo.lng:c.lng);
   const st=r?.status==='sesuai'?['#ecfdf3','#067647','✓ sesuai foto geotagging'+(r.perpanjangan?' & SIPA Lama':'')]:r?.status==='kembali'?['#fef3f2','#b42318','⚠ tidak sesuai — dikembalikan']:['#fffaeb','#93370d','belum dicocokkan'];
-  box.innerHTML=`<div class="co" style="border-color:${st[1]}33;background:${st[0]}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>📍 ${pakaiGeo?'Koordinat sumur (sesuai foto geotagging)':'Koordinat sumur (isian pemohon)'}</b><span style="font:600 14px Consolas,monospace">${esc(la||'—')}, ${esc(lo||'—')}</span><span style="color:${st[1]};font-weight:700">${st[2]}</span></div>${pakaiGeo?`<div style="font-size:12px;color:#667085;margin-top:4px">Isian pemohon (pembanding): ${esc(num(c.lat))}, ${esc(num(c.lng))}${r.feSama?' · form evaluator INLINE sudah disesuaikan':' · <b style="color:#b54708">form evaluator INLINE belum disimpan dengan koordinat ini</b>'}</div>`:''}${r?.narasi&&docKoord(d)?`<div style="font-size:12.5px;line-height:1.5;margin-top:6px;color:#344054">${esc(r.narasi)}</div>`:''}<div class="cb"><button type="button" class="cbtn" data-copy="${esc(la+', '+lo)}">Salin koordinat</button>${la&&lo?`<a class="cbtn" href="https://www.google.com/maps?q=${encodeURIComponent(la+','+lo)}" target="_blank" rel="noopener">Google Maps ↗</a>`:''}<button type="button" class="cbtn" data-a="cocok" style="${docKoord(d)?'background:#FFF500;border-color:#e3cf00;':''}font-weight:800">📍 ${r&&r.status!=='belum'?'Cocokkan ulang…':'Cocokkan koordinat…'}</button></div></div>`;
+  box.innerHTML=`<div class="co" style="border-color:${st[1]}33;background:${st[0]}"><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b>📍 ${pakaiGeo?'Koordinat sumur (sesuai foto geotagging)':'Koordinat sumur (isian pemohon)'}</b><span style="font:600 14px Consolas,monospace">${esc(la||'—')}, ${esc(lo||'—')}</span><span style="color:${st[1]};font-weight:700">${st[2]}</span></div>${pakaiGeo?`<div style="font-size:12px;color:#667085;margin-top:4px">Isian pemohon (pembanding): ${esc(num(c.lat))}, ${esc(num(c.lng))}${r.feSama?' · form evaluator INLINE sudah disesuaikan':' · <b style="color:#b54708">form evaluator INLINE belum disimpan dengan koordinat ini</b>'}</div>`:''}<div class="cb"><button type="button" class="cbtn" data-copy="${esc(la+', '+lo)}">Salin koordinat</button>${la&&lo?`<a class="cbtn" href="https://www.google.com/maps?q=${encodeURIComponent(la+','+lo)}" target="_blank" rel="noopener">Google Maps ↗</a>`:''}<button type="button" class="cbtn" data-a="cocok" style="${docKoord(d)?'background:#FFF500;border-color:#e3cf00;':''}font-weight:800">📍 ${r&&r.status!=='belum'?'Cocokkan ulang…':'Cocokkan koordinat…'}</button></div></div>`;
  }
  const session={};let cur=0,form=null;
  const state=d=>session[d.id]||pageStatus(d).state;
