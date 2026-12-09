@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Cek Gambar Konstruksi
 // @namespace    inline-rekan
-// @version      1.7.0
+// @version      1.7.1
 // @description  Cocokkan Koordinat (pemohon vs foto geotagging & SIPA Lama) + pop up gambar konstruksi + isian data teknis (isi otomatis ke Data Teknis INLINE); Dewatering: cek dokumen teknis + daftar koordinat sumur
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -986,5 +986,6 @@ window.addEventListener('message',e=>{
  openPopup(button,{docId:/^\d+$/.test(String(e.data.docId||''))?String(e.data.docId):'',notify:true,coordOnly:false,sipa:e.data.sipa&&typeof e.data.sipa==='object'?{lat:String(e.data.sipa.lat||'').slice(0,40),lng:String(e.data.sipa.lng||'').slice(0,40),info:String(e.data.sipa.info||'').slice(0,200)}:null}).then(()=>{if(!open)window.postMessage({kind:'AIRA_KGK_CLOSED'},location.origin);});
 });
 // Sembunyikan untuk Dewatering (Jenis Izin dibaca setelah halaman selesai dimuat).
-const vis=()=>{const d=isDewatering();button.style.display=d?'none':'';dewButton.style.display=d?'':'none';};vis();setTimeout(vis,1500);setTimeout(vis,4000);
+// Tombol Cek Gambar Konstruksi tidak tampil di panel; dibuka dari Evaluasi Dokumen (dokumen gambar konstruksi/laporan teknis).
+const vis=()=>{const d=isDewatering();button.style.display='none';dewButton.style.display=d?'':'none';};vis();setTimeout(vis,1500);setTimeout(vis,4000);
 })();
