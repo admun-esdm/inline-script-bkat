@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.23
+// @version      3.24
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -467,7 +467,7 @@ function readSendResponse(r){
 }
 async function send(data,action='dok_lengkap'){
  if(!WEB_APP_URL.startsWith('https://script.google.com/macros/s/')||TOKEN==='ISI_TOKEN_DI_SINI')throw Error('URL/token belum diatur. Klik ikon Tampermonkey → Pengaturan INLINE.');
- const result=await new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action,data,mode:'auto'}),timeout:90000,onload:r=>{try{const v=JSON.parse(r.responseText);if(!v.ok)throw Error(v.message||'Pengiriman ditolak.');resolve(v);}catch(e){reject(e);}},onerror:()=>reject(Error('Koneksi gagal; cek Sheets sebelum mencoba ulang.')),ontimeout:()=>reject(Error('Google belum mengonfirmasi penyimpanan. Periksa baris tujuan sebelum mengirim ulang.'))}));
+ const result=await new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action,data,mode:'auto'}),timeout:150000,onload:r=>{try{const v=JSON.parse(r.responseText);if(!v.ok)throw Error(v.message||'Pengiriman ditolak.');resolve(v);}catch(e){reject(e);}},onerror:()=>reject(Error('Koneksi gagal; cek Sheets sebelum mencoba ulang.')),ontimeout:()=>reject(Error('Google belum membalas dalam 150 detik (Sheets sedang lambat). Data KEMUNGKINAN SUDAH TERSIMPAN: periksa baris '+(data.targetRow||'tujuan')+' di Sheets sebelum mengirim ulang, supaya tidak dobel.'))}));
  if(!Array.isArray(result.changes))throw Error('Respons dari receiver lama. Perbarui receiver dan deploy New version; cek Sheets sebelum mengirim ulang.');
  const labels={'Nomor Sumur':'Nomor urut sumur','Lokasi Sumur':'Alamat sumur'};
  if(result.revision&&result.changes.length)return 'Proses Berhasil\nTerdapat revisi pada baris '+data.targetRow+':\n\n'+result.changes.map(c=>(labels[c.column]||c.column)+': '+(c.old||'(kosong)')+' menjadi '+c.next).join('\n\n');
