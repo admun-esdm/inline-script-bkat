@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.64
+// @version      1.65
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -625,6 +625,84 @@ function adviceSummary(region,well){
 // Pecah ringkasan wilayah menjadi bagian per judul "Pengecekan ...:".
 // ---------- Jarak antarsumur (Kepmen ESDM 195.K & 196.K/HK.02/MEM.G/2021) ----------
 // Koordinat sumur permohonan dibandingkan dengan koordinat sumur lain milik perusahaan yang sama di Form Data Teknis Evaluator (Master data).
+// ---------- Unduh tabel Jarak antarsumur: Excel (.xlsx) dan gambar (.jpg), mengikuti urutan tabel yang sedang tampil ----------
+function tabelData(sec,t){
+ const kelas=tr=>tr.classList.contains('y')?'y':tr.classList.contains('w')?'w':tr.classList.contains('g')?'g':'';
+ const rows=[...t.rows].slice(1).map(tr=>({c:[...tr.cells].map(td=>clean(td.textContent)),k:kelas(tr)}));
+ const jauh=(sec.table2?.rows||[]).map(r=>({c:r.map(x=>clean(x)),k:'x'}));
+ const m=sec.table.meta||{};
+ const info=['Perusahaan: '+(m.pers||'-'),'Sumur dimohonkan: '+(m.sumur||'-')+' ('+(m.titik||'-')+')',(m.cat?'CAT '+m.cat:'')+(m.aturan?' · '+m.aturan:''),m.tracking?'Tracking: '+m.tracking:''].filter(Boolean);
+ return {head:sec.table.head,rows,jauh,info,judul:'Jarak Antarsumur'+(m.pers?' — '+m.pers:''),nama:('Jarak_antarsumur_'+(m.pers||'')+'_'+(m.tracking||'')).replace(/[^\w]+/g,'_').replace(/_+$/,'').slice(0,90)};
+}
+function unduhBlob(blob,nama){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nama;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);}
+// .xlsx minimal (ZIP tanpa kompresi) — terbuka di Excel dan Google Sheets.
+function buatXlsx(d){
+ const esc=v=>String(v).replace(/[<&>"]/g,c=>({'<':'&lt;','&':'&amp;','>':'&gt;','"':'&quot;'}[c]));
+ const col=i=>{let s='';i++;while(i){const r=(i-1)%26;s=String.fromCharCode(65+r)+s;i=Math.floor((i-1)/26);}return s;};
+ const isNum=v=>/^-?\d+(\.\d+)?$/.test(v)&&!/^0\d/.test(v)&&v.length<16;
+ const style={'':0,h:1,w:2,g:3,y:4,x:5,t:6,i:7};
+ let r=0;const xr=[];
+ const row=(cells,st)=>{r++;xr.push('<row r="'+r+'">'+cells.map((v,i)=>{const ref=col(i)+r,s=style[st]||0;if(v===''||v==null)return '<c r="'+ref+'" s="'+s+'"/>';return isNum(v)?'<c r="'+ref+'" s="'+s+'"><v>'+v+'</v></c>':'<c r="'+ref+'" s="'+s+'" t="inlineStr"><is><t xml:space="preserve">'+esc(v)+'</t></is></c>';}).join('')+'</row>');};
+ row([d.judul],'t');for(const x of d.info)row([x],'i');row([]);
+ row(d.head,'h');for(const x of d.rows)row(x.c,x.k);
+ if(d.jauh.length){row([]);row(['Sumur di lokasi usaha lain (lebih dari 1 km) — tidak dihitung'],'i');row(d.head,'h');for(const x of d.jauh)row(x.c,'x');}
+ row([]);row(['Keterangan warna: merah = kurang dari jarak minimal; hijau = memenuhi; kuning = nomor sumur sama tetapi berjarak > 50 m (kemungkinan nomor urut keliru).'],'i');
+ const lebar=[22,9,26,24,14,13,13,24,14];
+ const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"/></sheetViews><cols>'+d.head.map((_,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(lebar[i]||16)+'" customWidth="1"/>').join('')+'</cols><sheetData>'+xr.join('')+'</sheetData></worksheet>';
+ const fill=c=>'<fill><patternFill patternType="solid"><fgColor rgb="FF'+c+'"/><bgColor indexed="64"/></patternFill></fill>';
+ const styles='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><i/><sz val="10"/><color rgb="FF667085"/><name val="Calibri"/></font></fonts>'
+  +'<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'+fill('FFF500')+fill('FEE4E2')+fill('DCFAE6')+fill('FEF7C3')+fill('F2F4F7')+'</fills>'
+  +'<borders count="2"><border/><border><left style="thin"><color rgb="FFD0D5DD"/></left><right style="thin"><color rgb="FFD0D5DD"/></right><top style="thin"><color rgb="FFD0D5DD"/></top><bottom style="thin"><color rgb="FFD0D5DD"/></bottom></border></borders>'
+  +'<cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8"><xf/><xf fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf fillId="3" borderId="1" applyFill="1" applyBorder="1"/><xf fillId="4" borderId="1" applyFill="1" applyBorder="1"/><xf fontId="1" fillId="5" borderId="1" applyFont="1" applyFill="1" applyBorder="1"/><xf fillId="6" borderId="1" applyFill="1" applyBorder="1"/><xf fontId="2" applyFont="1"/><xf fontId="3" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+ const files=[
+  ['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'],
+  ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+  ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Jarak antarsumur" sheetId="1" r:id="rId1"/></sheets></workbook>'],
+  ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+  ['xl/worksheets/sheet1.xml',sheet],['xl/styles.xml',styles]];
+ // ZIP (metode simpan)
+ const enc=new TextEncoder(),T=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;T[n]=c>>>0;}
+ const crc=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;};
+ const parts=[],cent=[];let off=0;
+ const u16=v=>[v&255,(v>>8)&255],u32=v=>[v&255,(v>>8)&255,(v>>16)&255,(v>>>24)&255];
+ for(const [n,txt] of files){const nm=enc.encode(n),data=enc.encode(txt),c=crc(data);
+  const lh=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0)]);
+  parts.push(lh,nm,data);
+  cent.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(c),...u32(data.length),...u32(data.length),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]),nm);
+  off+=lh.length+nm.length+data.length;}
+ const cl=cent.reduce((a,b)=>a+b.length,0);
+ const end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cl),...u32(off),...u16(0)]);
+ return new Blob([...parts,...cent,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+// Gambar tabel (.jpg) digambar ulang di canvas.
+function buatJpg(d){
+ const F='"Segoe UI",system-ui,Arial,sans-serif',pad=10,rh=30,S=2;
+ const cv=document.createElement('canvas'),g=cv.getContext('2d');
+ const all=[{c:d.head,k:'h'},...d.rows,...(d.jauh.length?[{sep:'Sumur di lokasi usaha lain (lebih dari 1 km) — tidak dihitung'},{c:d.head,k:'h'},...d.jauh]:[])];
+ g.font='600 13px '+F;const w=d.head.map((_,i)=>Math.max(...all.filter(r=>r.c).map(r=>{g.font=(r.k==='h'?'700 ':'400 ')+'13px '+F;return g.measureText(r.c[i]||'').width;}))+pad*2);
+ const W=Math.max(760,w.reduce((a,b)=>a+b,0)+40),top=40+d.info.length*20+20,H=top+all.length*rh+60;
+ cv.width=W*S;cv.height=H*S;g.scale(S,S);g.fillStyle='#fff';g.fillRect(0,0,W,H);
+ g.fillStyle='#FFF500';g.fillRect(0,0,W,6);g.fillStyle='#101828';g.font='800 18px '+F;g.fillText(d.judul,20,32);
+ g.font='400 12.5px '+F;g.fillStyle='#475467';d.info.forEach((x,i)=>g.fillText(x,20,54+i*20));
+ const bg={h:'#fffbd6',w:'#fee4e2',g:'#ecfdf3',y:'#fef7c3',x:'#f2f4f7','':'#fff'},fg={h:'#5c4f00',w:'#b42318',g:'#067647',y:'#713b12',x:'#667085','':'#101828'};
+ let y=top;
+ for(const r of all){
+  if(r.sep){g.fillStyle='#667085';g.font='italic 600 12.5px '+F;g.fillText(r.sep,20,y+20);y+=rh;continue;}
+  g.fillStyle=bg[r.k]||'#fff';g.fillRect(20,y,W-40,rh);g.strokeStyle='#eaecf0';g.beginPath();g.moveTo(20,y+rh);g.lineTo(W-20,y+rh);g.stroke();
+  g.font=(r.k==='h'?'700 ':r.k==='y'?'600 ':'400 ')+'13px '+F;g.fillStyle=fg[r.k]||'#101828';
+  let x=20;r.c.forEach((v,i)=>{g.fillText(v||'',x+pad,y+20);x+=w[i];});y+=rh;}
+ g.font='italic 11.5px '+F;g.fillStyle='#667085';g.fillText('Merah: kurang dari jarak minimal · Hijau: memenuhi · Kuning: nomor sumur sama tetapi berjarak > 50 m · AIRA — BKAT',20,y+26);
+ return new Promise(res=>cv.toBlob(res,'image/jpeg',0.93));
+}
+function unduhTabelBar(sec,t){
+ const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+ const bar=el('div','retrybar');bar.style.marginTop='8px';
+ const b1=el('button','b retry','⬇ Unduh Excel (.xlsx)'),b2=el('button','b retry','⬇ Unduh gambar (.jpg)');b1.type=b2.type='button';
+ b1.onclick=e=>{e.preventDefault();const d=tabelData(sec,t);unduhBlob(buatXlsx(d),d.nama+'.xlsx');};
+ b2.onclick=async e=>{e.preventDefault();const d=tabelData(sec,t);unduhBlob(await buatJpg(d),d.nama+'.jpg');};
+ const k=el('span','muted',' mengikuti urutan tabel yang sedang tampil');k.style.cssText='font-size:12px;color:#98a2b3;align-self:center';
+ bar.append(b1,b2,k);return bar;
+}
 // Header tabel dapat diklik untuk mengurutkan (naik/turun). ID OSS diurutkan berdasarkan tanggal pengajuan (I-YYYYMMDD…).
 function urutkanTabel(t,head){
  const kunci=(h,v)=>{v=String(v??'').trim();if(!v||v==='—')return null;
@@ -725,6 +803,7 @@ async function jarakSection(point,nama,region,well){
   kuning:shown.map(w=>!!w.nomorJauh),
   warn:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d<aturan.m),
   pass:shown.map(w=>!isSame(w)&&w.d!=null&&!!aturan.m&&w.d>=aturan.m)};
+ if(sec.table)sec.table.meta={pers:clean(nama),sumur:clean(well?.name)||'',titik:Number(point[1]).toFixed(6)+', '+Number(point[0]).toFixed(6),cat:clean(area?.cat)||'',aturan:aturan.m?'Jarak minimal '+aturan.m+' m':'',tracking:clean(detail('Nomor Tracking'))};
  if(!shown.length)delete sec.table;
  // Data peta sebaran: sumur yang dimohonkan di tengah, sumur lain dalam radius 1 km (koordinat terbaca).
  {const pts=dekat.filter(w=>w.d!=null).map(w=>({n:nm(w),lng:angkaKoord(w.lng),lat:angkaKoord(w.lat),d:w.d,reg:regT(w),debit:clean(w.debit)||'—',jenis:clean(w.jenis)||'—',same:isSame(w),nj:!!w.nomorJauh,warn:!isSame(w)&&!!aturan.m&&w.d<aturan.m}));
@@ -1060,7 +1139,7 @@ function showReport(sections,plain,fill){
     // Peta diperkecil saat pop up dibuka; citra baru dimuat ketika peta dibuka.
     let sudah=false;box.addEventListener('toggle',()=>{if(box.open&&!sudah){sudah=true;render();}});}
    if(sec.table){const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);
-    sec.table.rows.forEach((r,i)=>{const tr=document.createElement('tr');if(sec.table.kuning?.[i])tr.className='y'+(sec.table.warn[i]?' yw':'');else if(sec.table.warn[i])tr.className='w';else if(sec.table.pass?.[i])tr.className='g';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table.head);wrap.append(t);body.append(wrap);}
+    sec.table.rows.forEach((r,i)=>{const tr=document.createElement('tr');if(sec.table.kuning?.[i])tr.className='y'+(sec.table.warn[i]?' yw':'');else if(sec.table.warn[i])tr.className='w';else if(sec.table.pass?.[i])tr.className='g';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table.head);wrap.append(t);body.append(wrap);body.append(unduhTabelBar(sec,t));}
    if(sec.table2){const d=document.createElement('details');d.className='jt2';const su=document.createElement('summary');su.textContent=sec.table2.title;d.append(su);const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table2.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);sec.table2.rows.forEach(r=>{const tr=document.createElement('tr');tr.className='jx';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table2.head);wrap.append(t);d.append(wrap);body.append(d);}}
   else if(sec.advice){
    const cards=el('div','cards');body.append(el('div','advhead',sec.advice.head));
