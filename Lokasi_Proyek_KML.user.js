@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.63
+// @version      1.64
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -985,7 +985,7 @@ function showReport(sections,plain,fill){
      g.font='700 '+(s||11)+'px system-ui,sans-serif';if(Math.hypot(x2-x1,y2-y1)<g.measureText(t).width+28)return;
      g.save();g.translate((x1+x2)/2,(y1+y2)/2);g.rotate(ang);lbl(t,0,-5,{a:'center',w:700,s:s||11,c});g.restore();};
     const warna=p=>p.same?'#d0d5dd':p.near||p.warn?'#f04438':M.m?'#32d583':'#53b1fd';
-    let hits=[];
+    let hits=[],segs=[],hov=null,hovKey='';
     function render(){g.setTransform(DPR,0,0,DPR,0,0);g.fillStyle='#1d2939';g.fillRect(0,0,W,H);
      if(src==='google'&&stat.google.err>=4&&!stat.google.ok)src='esri';
      att.textContent=src==='google'?'Citra & peta © Google':'Citra © Esri, Maxar, Earthstar Geographics';
@@ -1002,24 +1002,39 @@ function showReport(sections,plain,fill){
      const ps=antar==='semua'?pairs:antar==='dekat'?[...pairNear]:[];
      g.setLineDash([5,4]);g.lineWidth=1.5;g.strokeStyle='#67e8f9';for(const q of ps){const [a,b]=[P.get(q.a),P.get(q.b)];g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();}g.setLineDash([]);
      for(const q of ps){const [a,b]=[P.get(q.a),P.get(q.b)];lblGaris(a[0],a[1],b[0],b[1],Math.round(q.d)+' m','#a5f3fc',10.5);}
+     segs=ps.map(q=>{const [a,b]=[P.get(q.a),P.get(q.b)];return {a:q.a,b:q.b,d:q.d,x1:a[0],y1:a[1],x2:b[0],y2:b[1],antar:true};});
      // garis dari sumur yang dimohonkan: garis penuh
      hits=[];const urut=pts.slice().sort((a,b)=>(a.near?1:0)-(b.near?1:0));
+     for(const p of urut){const [x,y]=P.get(p);segs.push({a:null,b:p,d:p.d,x1:sx,y1:sy,x2:x,y2:y});}
      for(const p of urut){const [x,y]=P.get(p),col=warna(p);g.beginPath();g.moveTo(sx,sy);g.lineTo(x,y);g.lineWidth=p.near?4:p.warn?3:2;g.strokeStyle=col;g.globalAlpha=p.near||p.warn?1:.8;g.stroke();g.globalAlpha=1;}
      for(const p of urut){const [x,y]=P.get(p),col=warna(p);if(p.d>=5)lblGaris(sx,sy,x,y,Math.round(p.d)+' m',p.near||p.warn?'#ffb4ad':'#fff',p.near?12:11);}
      for(const p of urut){const [x,y]=P.get(p),col=warna(p);g.beginPath();g.arc(x,y,p.near?9:p.warn?8:7,0,7);g.fillStyle=col;g.fill();g.lineWidth=p.near?3:2;g.strokeStyle=p.near?'#fff500':'#fff';g.stroke();hits.push({x,y,p});}
      for(const h of hits)if(h.p.d>=5)lbl(h.p.n+(h.p.nj?' (nomor sama?)':'')+(h.p.near?' (terdekat)':''),h.x+12,h.y+4,{w:700,c:h.p.near||h.p.warn?'#ffb4ad':'#fff'});
      g.beginPath();g.arc(sx,sy,10,0,7);g.fillStyle='#fff500';g.fill();g.lineWidth=3;g.strokeStyle='#000';g.stroke();
      lbl(M.nama+' (dimohonkan)',sx,sy+26,{a:'center',w:800,c:'#fff500'});
+     // Sorotan saat kursor berada di atas garis atau titik
+     if(hov){const terang=sg=>{g.lineCap='round';g.beginPath();g.moveTo(sg.x1,sg.y1);g.lineTo(sg.x2,sg.y2);g.lineWidth=10;g.strokeStyle='rgba(255,245,0,.45)';g.stroke();g.lineWidth=3.5;g.strokeStyle='#fff500';g.setLineDash(sg.antar?[7,4]:[]);g.stroke();g.setLineDash([]);g.lineCap='butt';
+       lblGaris(sg.x1,sg.y1,sg.x2,sg.y2,Math.round(sg.d)+' m','#fff500',13.5);};
+      const cincin=(x,y)=>{g.beginPath();g.arc(x,y,14,0,7);g.lineWidth=3.5;g.strokeStyle='#fff500';g.stroke();g.beginPath();g.arc(x,y,18,0,7);g.lineWidth=2;g.strokeStyle='rgba(255,245,0,.45)';g.stroke();};
+      if(hov.kind==='l'){terang(hov.s);for(const e of [hov.s.a,hov.s.b]){const q=e?P.get(e):[sx,sy];cincin(q[0],q[1]);}}
+      else{const q=P.get(hov.p);const sg=segs.find(x=>!x.antar&&x.b===hov.p);if(sg&&hov.p.d>=5)terang(sg);cincin(q[0],q[1]);}}
      const nice=[5,10,20,25,50,100,200,250,500,1000,2000,5000].find(v=>v/mpp(z)>=80)||5000,len=nice/mpp(z);
      g.fillStyle='rgba(255,255,255,.85)';g.fillRect(10,H-30,len+16,22);g.fillStyle='#101828';g.fillRect(18,H-14,len,3);g.font='600 11px system-ui';g.textAlign='left';g.fillText(nice>=1000?nice/1000+' km':nice+' m',18,H-18);
      lbl('U ▲',W-14,22,{a:'right',w:800,s:13});}
     const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];};
     const zoomAt=(nz,px,py)=>{nz=Math.max(3,Math.min(src==='google'?21:19,nz));if(nz===z)return;const f=2**(nz-z);cx=(cx+px-W/2)*f-(px-W/2);cy=(cy+py-H/2)*f-(py-H/2);z=nz;draw2();};
     let drag=null;cv.addEventListener('mousedown',e=>{drag=[e.clientX,e.clientY,cx,cy];cv.style.cursor='grabbing';e.preventDefault();});
+    const dSeg=(x,y,s2)=>{const vx=s2.x2-s2.x1,vy=s2.y2-s2.y1,L=vx*vx+vy*vy||1,t=Math.max(0,Math.min(1,((x-s2.x1)*vx+(y-s2.y1)*vy)/L));return Math.hypot(x-(s2.x1+t*vx),y-(s2.y1+t*vy));};
+    const setHov=v=>{const k=v?(v.kind==='p'?'p'+pts.indexOf(v.p):'l'+segs.indexOf(v.s)):'';if(k!==hovKey){hovKey=k;hov=v;draw2();}};
     const mv=e=>{if(drag){const r=cv.getBoundingClientRect(),k=W/r.width;cx=drag[2]-(e.clientX-drag[0])*k;cy=drag[3]-(e.clientY-drag[1])*k;tip.hidden=true;return draw2();}
-     if(!cv.isConnected)return;const r=cv.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){tip.hidden=true;return;}
+     if(!cv.isConnected)return;const r=cv.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){tip.hidden=true;setHov(null);return;}
      const [x,y]=pos(e),h=hits.slice().reverse().find(h=>Math.hypot(h.x-x,h.y-y)<10);
-     if(!h){tip.hidden=true;cv.style.cursor='grab';return;}cv.style.cursor='pointer';const p=h.p;
+     if(!h){let best=null,bd=7;for(const s2 of segs){const d=dSeg(x,y,s2);if(d<bd){bd=d;best=s2;}}
+      if(!best){tip.hidden=true;cv.style.cursor='grab';setHov(null);return;}
+      setHov({kind:'l',s:best});cv.style.cursor='pointer';const nmA=best.a?best.a.n:M.nama+' (dimohonkan)';
+      tip.innerHTML='<b></b><br>'+(best.antar?'Jarak antarsumur':'Jarak ke sumur dimohonkan')+': <b>'+Math.round(best.d)+' m</b>';tip.querySelector('b').textContent=nmA+' ↔ '+best.b.n;
+      tip.hidden=false;tip.style.left=Math.min(x*r.width/W+12,r.width-240)+'px';tip.style.top=(y*r.height/H+12)+'px';return;}
+     setHov({kind:'p',p:h.p});cv.style.cursor='pointer';const p=h.p;
      tip.innerHTML='<b></b><br><span></span><br>Jarak ke sumur dimohonkan: '+(p.d<5?'0':Math.round(p.d))+' m'+(p.same?' (sumur sama)':p.near?' — terdekat':'')+(p.warn?' ⚠ < '+M.m+' m':'')+'<br>Debit akhir: '+p.debit+' m³/hari<br>No. Reg: '+p.reg+'<br>'+p.lat+', '+p.lng;
      tip.querySelector('b').textContent=p.n;tip.querySelector('span').textContent=p.jenis;
      tip.hidden=false;tip.style.left=Math.min(h.x*r.width/W+12,r.width-240)+'px';tip.style.top=(h.y*r.height/H+12)+'px';};
