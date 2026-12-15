@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.29
+// @version      3.30
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -208,7 +208,7 @@ async function bootDriveAccountBridge(){
    const meta=await GM_getValue(driveJobKey(job));if(!meta||Date.now()-meta.createdAt>30*60*1000)throw Error('Sesi lampiran berakhir/tidak ditemukan pada profil browser ini. Kembali ke INLINE dan periksa folder sebelum memulai ulang.');
    if(q.kind==='auth'){const a=q.data||{};if(meta.kind!=='auth'||typeof a.token!=='string'||!a.token||typeof a.email!=='string'||!a.email||!a.folders||typeof a.folders!=='object')throw Error('Data akun tidak valid.');
     await GM_setValue(driveJobKey(job),{...meta,auth:{email:a.email.toLowerCase(),token:a.token,exp:Date.now()+50*60*1000,folders:a.folders}});response={ok:true};}
-   else if(q.kind==='kembaliData'){if(meta.kind!=='kembali'||!meta.row)throw Error('Data Pengembalian tidak ditemukan.');response=meta.row;}
+   else if(q.kind==='kembaliData'){if(meta.kind!=='kembali')throw Error('Data tidak ditemukan.');response=meta.row||{tunggu:true};}
    else if(q.kind==='kembaliHasil'){if(meta.kind!=='kembali')throw Error('Sesi bukan Pengembalian.');const h=q.data||{};await GM_setValue(driveJobKey(job),{...meta,hasil:{ok:!!h.ok,email:String(h.email||''),error:String(h.error||'')}});response={ok:true};}
    else if(q.kind==='manifest'&&meta.kind==='auth'){await GM_setValue(driveJobKey(job),{...meta,halamanLama:true});throw Error('Project Apps Script Drive belum diperbarui ke R21. Tutup jendela ini.');}
    else if(q.kind==='manifest'){const seen={...meta,bridgeSeenAt:Date.now()};await GM_setValue(driveJobKey(job),seen);response=seen;}
@@ -469,7 +469,22 @@ function readSendResponse(r){
 }
 async function send(data,action='dok_lengkap'){
  if(!WEB_APP_URL.startsWith('https://script.google.com/macros/s/')||TOKEN==='ISI_TOKEN_DI_SINI')throw Error('URL/token belum diatur. Klik ikon Tampermonkey → Pengaturan INLINE.');
- const result=await new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action,data,mode:'auto'}),timeout:150000,onload:r=>{try{const v=JSON.parse(r.responseText);if(!v.ok)throw Error(v.message||'Pengiriman ditolak.');resolve(v);}catch(e){reject(e);}},onerror:()=>reject(Error('Koneksi gagal; cek Sheets sebelum mencoba ulang.')),ontimeout:()=>reject(Error('Google belum membalas dalam 150 detik (Sheets sedang lambat). Data KEMUNGKINAN SUDAH TERSIMPAN: periksa baris '+(data.targetRow||'tujuan')+' di Sheets sebelum mengirim ulang, supaya tidak dobel.'))}));
+ // v3.30: Data Lengkap Pengusahaan/Persetujuan ditulis dengan akun Google evaluator (riwayat edit Sheets atas nama evaluator).
+ // Penerima memeriksa dan menyiapkan isi baris; jendela kecil Google (dibuka sekarang, masih dalam klik Kirim) yang menulis.
+ const pre=action==='dok_lengkap'&&EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null,jw=jendelaAkun(pre);
+ const post=viaAkun=>new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action,data,mode:'auto',viaAkun}),timeout:150000,onload:r=>{try{const v=JSON.parse(r.responseText);if(!v.ok)throw Error(v.message||'Pengiriman ditolak.');resolve(v);}catch(e){reject(e);}},onerror:()=>reject(Error('Koneksi gagal; cek Sheets sebelum mencoba ulang.')),ontimeout:()=>reject(Error('Google belum membalas dalam 150 detik (Sheets sedang lambat). Data KEMUNGKINAN SUDAH TERSIMPAN: periksa baris '+(data.targetRow||'tujuan')+' di Sheets sebelum mengirim ulang, supaya tidak dobel.'))}));
+ let result,via='',fallback='';
+ try{
+  result=await post(!!jw);
+  if(result.prepare){
+   try{await jw.tulis({plan:result.plan});via=returnAkunEmail;}
+   catch(e){console.warn('[AIRA Data Lengkap] tulis akun evaluator gagal:',e);fallback=e.message;result=await post(false);}
+  }else if(jw)fallback='Apps Script Penerima belum versi terbaru (deploy New version)';
+ }finally{try{pre&&!pre.closed&&pre.close();}catch{}jw&&jw.selesai();}
+ const akun=via?'\nDitulis dengan akun Google: '+via:fallback?'\nCatatan: ditulis lewat akun penerima (akun evaluator belum bisa menulis: '+fallback+')':'';
+ return kirimPesan(data,result)+akun;
+}
+function kirimPesan(data,result){
  if(!Array.isArray(result.changes))throw Error('Respons dari receiver lama. Perbarui receiver dan deploy New version; cek Sheets sebelum mengirim ulang.');
  const labels={'Nomor Sumur':'Nomor urut sumur','Lokasi Sumur':'Alamat sumur'};
  if(result.revision&&result.changes.length)return 'Proses Berhasil\nTerdapat revisi pada baris '+data.targetRow+':\n\n'+result.changes.map(c=>(labels[c.column]||c.column)+': '+(c.old||'(kosong)')+' menjadi '+c.next).join('\n\n');
@@ -1434,30 +1449,36 @@ async function returnReadHistory(){
 // v3.29: Pengembalian ditulis oleh Apps Script Drive akun evaluator lewat jendela kecil Google (sesi login evaluator sendiri),
 // sama dengan cara akun evaluator terhubung untuk Simpan Lampiran ke Drive. Riwayat edit Sheets menampilkan akun evaluator.
 let returnAkunEmail='';
-function returnBukaJendela(){
+function returnBukaJendela(apa='Mencatat Pengembalian'){
  try{const w=window.open('about:blank','aira-kembali-akun','popup=yes,width=480,height=560');
-  if(w)w.document.write('<title>AIRA</title><p style="font:15px sans-serif;padding:24px">Mencatat Pengembalian dengan akun Google Anda… Biasanya hanya beberapa detik dan jendela ini tertutup sendiri.<br><br>Bila Google meminta login atau izin (hanya pertama kali), selesaikan di jendela ini.</p>');
+  if(w)w.document.write('<title>AIRA</title><p style="font:15px sans-serif;padding:24px">'+apa+' dengan akun Google Anda… Biasanya hanya beberapa detik dan jendela ini tertutup sendiri.<br><br>Bila Google meminta login atau izin (hanya pertama kali), selesaikan di jendela ini.</p>');
   return w;}catch{return null;}
 }
-async function returnTulisAkun(prep,win){
- if(!Number.isInteger(prep.row)||!Array.isArray(prep.values))throw Error('Data baris dari Penerima tidak lengkap.');
- if(!EXEC_URL.test(DRIVE_WEB_APP_URL))throw Error('URL Apps Script Drive belum diatur');
- if(!win||win.closed)throw Error('Chrome memblokir jendela kecil Google. Klik ikon pop-up terblokir di ujung kanan kolom alamat → "Selalu izinkan pop-up dari ngantor.esdm.go.id"');
+// v3.30: jendela Google langsung memuat halaman Apps Script Drive saat tombol diklik (bersamaan dengan pemeriksaan di Penerima),
+// lalu menunggu isi baris. Jadi waktu buka halaman Google tidak menambah lama proses.
+function jendelaAkun(win){
+ if(!win||win.closed||!EXEC_URL.test(DRIVE_WEB_APP_URL))return null;
  const job=crypto.randomUUID(),key=driveJobKey(job);
- await GM_setValue(key,{createdAt:Date.now(),kind:'kembali',row:{row:prep.row,values:prep.values}});
- try{
+ const siap=(async()=>{await GM_setValue(key,{createdAt:Date.now(),kind:'kembali',row:null});
   const idx=Number(await GM_getValue(DRIVE_AKUN.idx,0))||0;
-  win.location.href=(idx>0?DRIVE_WEB_APP_URL.replace('/macros/s/','/macros/u/'+idx+'/s/'):DRIVE_WEB_APP_URL)+'?mode=kembali&job='+job;
-  const h=await new Promise(resolve=>{const t0=Date.now(),t=setInterval(async()=>{
-    const m=await GM_getValue(key);
-    if(m?.hasil){clearInterval(t);resolve(m.hasil);return;}
-    if(win.closed){clearInterval(t);resolve({ok:false,error:'jendela Google ditutup sebelum selesai'});return;}
-    if(Date.now()-t0>3*60*1000){clearInterval(t);resolve({ok:false,error:'Google belum merespons (halaman lama? pastikan Code.gs R24 sudah di-deploy New version)'});}
-   },400);});
-  if(!h.ok)throw Error(h.error||'Apps Script Drive menolak penulisan');
-  returnAkunEmail=String(h.email||'');
- }finally{try{await GM_deleteValue(key);}catch{}}
+  win.location.href=(idx>0?DRIVE_WEB_APP_URL.replace('/macros/s/','/macros/u/'+idx+'/s/'):DRIVE_WEB_APP_URL)+'?mode=kembali&job='+job;})();
+ siap.catch(()=>{});
+ return {
+  async tulis(isi){
+   await siap;await GM_setValue(key,{...(await GM_getValue(key)||{}),row:isi});
+   const h=await new Promise(resolve=>{const t0=Date.now(),t=setInterval(async()=>{
+     const m=await GM_getValue(key);
+     if(m?.hasil){clearInterval(t);resolve(m.hasil);return;}
+     if(win.closed){clearInterval(t);resolve({ok:false,error:'jendela Google ditutup sebelum selesai'});return;}
+     if(Date.now()-t0>2*60*1000){clearInterval(t);resolve({ok:false,error:'Google belum merespons (pastikan Code.gs Drive terbaru sudah di-deploy New version)'});}
+    },200);});
+   if(!h.ok)throw Error(h.error||'Apps Script Drive menolak penulisan');
+   returnAkunEmail=String(h.email||'');
+  },
+  async selesai(){try{await siap;}catch{}try{await GM_deleteValue(key);}catch{}}
+ };
 }
+const POPUP_DIBLOKIR='Chrome memblokir jendela kecil Google. Klik ikon pop-up terblokir di ujung kanan kolom alamat → "Selalu izinkan pop-up dari ngantor.esdm.go.id"';
 async function returnRun(){
  const clickedAt=Date.now(),identity=await returnRpc('pengembalian_profile',{});
  const permit=detail('Jenis Izin'),tracking=detail('Nomor Tracking'),id=detail('ID Izin (OSS)');
@@ -1483,15 +1504,16 @@ async function returnRun(){
  // Penerima Sheets hanya memeriksa data dan menentukan baris; bila akun evaluator belum bisa menulis, kembali ke cara lama.
  // Jendela Google dibuka sekarang (masih dalam klik Kirim) hanya bila akses akun perlu diambil/diperbarui; tertutup sendiri.
  // Jendela kecil Google dibuka sekarang (masih dalam klik Kirim) supaya tidak diblokir Chrome; tertutup sendiri.
- const pre=returnBukaJendela();
+ const pre=returnBukaJendela(),jw=jendelaAkun(pre);
  let result,via='';
  try{
   result=await returnRpc('pengembalian',{...data,mode:'siapkan'});
   if(result.prepare){
-   try{await returnTulisAkun(result,pre);via=returnAkunEmail;result={...result,already:false};}
+   try{if(!jw)throw Error(POPUP_DIBLOKIR);if(!Number.isInteger(result.row)||!Array.isArray(result.values))throw Error('Data baris dari Penerima tidak lengkap.');
+    await jw.tulis({row:result.row,values:result.values});via=returnAkunEmail;result={...result,already:false};}
    catch(e){console.warn('[AIRA Pengembalian] tulis akun evaluator gagal:',e);via='';result=await returnRpc('pengembalian',data);result.fallback=e.message;}
   }else if(!result.already)result.fallback='Apps Script Penerima belum versi terbaru (deploy New version)';
- }finally{try{pre&&!pre.closed&&pre.close();}catch{}}
+ }finally{try{pre&&!pre.closed&&pre.close();}catch{}jw&&jw.selesai();}
  driveResult((result.already?'Sudah tercatat':'Proses Berhasil')+'\nPengembalian tercatat pada baris '+result.row+'.\nEvaluator: '+(result.nama||note.author||result.evaluator)+'\nTanggal pengembalian: '+result.date+'\nWaktu catatan: '+note.timestamp+(via?'\nDitulis dengan akun Google: '+via:result.fallback?'\nCatatan: ditulis lewat akun penerima (akun evaluator belum bisa menulis: '+result.fallback+')':''),'https://docs.google.com/spreadsheets/d/1ZW9nmnYmrNIPVGifHxo0CBPweDHgj9WRIwWpo-59owE/edit');
 }
 button('Pengembalian',420,()=>returnRun());
