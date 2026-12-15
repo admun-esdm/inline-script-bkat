@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.31
+// @version      3.32
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -138,9 +138,11 @@ const AIRA_MODAL=(()=>{
 // R20: URL dan token tidak lagi ditulis di kode, tetapi disimpan di Tampermonkey pada PC masing-masing
 // (menu Tampermonkey -> "Pengaturan INLINE"), sehingga pembaruan otomatis dari GitHub tidak menghapusnya.
 // Pengelola cukup mengisi URL penerima Sheets bersama di bawah ini sekali (sama untuk semua evaluator).
-const WEB_APP_URL_BERSAMA='https://script.google.com/macros/s/AKfycbzrKfHNBo7uUmWWVwjxrqtJIQBqRZ-ZR8rzwfxvxMEH2FLtOaKrGlsWp5G00E-Rs6RL/exec';
+const WEB_APP_URL_BERSAMA='https://script.google.com/macros/s/AKfycbyd2z0VtlbPSynjpGvPVHaVmldIodhXYc45LMdITLmXOP10oYUJTgYj_sFLA4eEKT0/exec';
 // Bila Apps Script Drive memakai satu deployment untuk semua evaluator (dijalankan sebagai pengguna yang mengakses), isi di sini juga.
 const DRIVE_WEB_APP_URL_BERSAMA='https://script.google.com/macros/s/AKfycbwQTme5qJgbRWULQw-v9pMXKP-AUPvmhnk2-Feu5A50jUFAGHcLiHVWWUhhKalu0SqAeA/exec';
+// v3.32: dimatikan — penulisan lewat jendela akun evaluator menambah waktu. Penerima kini berjalan dengan akun Google AIRA.
+const TULIS_AKUN_EVALUATOR=false;
 const EXEC_URL=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/;
 const CFG={url:'inline_cfg_web_app_url',token:'inline_cfg_token',drive:'inline_cfg_drive_url'};
 let WEB_APP_URL,TOKEN,DRIVE_WEB_APP_URL;
@@ -472,7 +474,7 @@ async function send(data,action='dok_lengkap',jendela=null){
  // v3.30: Data Lengkap Pengusahaan/Persetujuan ditulis dengan akun Google evaluator (riwayat edit Sheets atas nama evaluator).
  // Penerima memeriksa dan menyiapkan isi baris; jendela kecil Google (dibuka sekarang, masih dalam klik Kirim) yang menulis.
  // v3.31: jendela dibuka langsung di klik tombol Kirim (onOk), supaya tidak diblokir Chrome.
- const pre=action==='dok_lengkap'?(jendela||(EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null)):null,jw=jendelaAkun(pre);
+ const pre=action==='dok_lengkap'&&TULIS_AKUN_EVALUATOR?(jendela||(EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null)):null,jw=jendelaAkun(pre);
  const post=viaAkun=>new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action,data,mode:'auto',viaAkun}),timeout:150000,onload:r=>{try{const v=JSON.parse(r.responseText);if(!v.ok)throw Error(v.message||'Pengiriman ditolak.');resolve(v);}catch(e){reject(e);}},onerror:()=>reject(Error('Koneksi gagal; cek Sheets sebelum mencoba ulang.')),ontimeout:()=>reject(Error('Google belum membalas dalam 150 detik (Sheets sedang lambat). Data KEMUNGKINAN SUDAH TERSIMPAN: periksa baris '+(data.targetRow||'tujuan')+' di Sheets sebelum mengirim ulang, supaya tidak dobel.'))}));
  let result,via='',fallback='';
  try{
@@ -481,7 +483,7 @@ async function send(data,action='dok_lengkap',jendela=null){
    try{await jw.tulis({plan:result.plan});via=returnAkunEmail;}
    catch(e){console.warn('[AIRA Data Lengkap] tulis akun evaluator gagal:',e);fallback=e.message;result=await post(false);}
   }else if(jw)fallback='Apps Script Penerima belum versi terbaru (deploy New version)';
-  else if(action==='dok_lengkap')fallback='jendela kecil Google tidak terbuka — kemungkinan pop-up diblokir Chrome. Klik ikon pop-up terblokir di ujung kanan kolom alamat → "Selalu izinkan pop-up dari ngantor.esdm.go.id"';
+  else if(TULIS_AKUN_EVALUATOR&&action==='dok_lengkap')fallback='jendela kecil Google tidak terbuka — kemungkinan pop-up diblokir Chrome. Klik ikon pop-up terblokir di ujung kanan kolom alamat → "Selalu izinkan pop-up dari ngantor.esdm.go.id"';
  }finally{try{pre&&!pre.closed&&pre.close();}catch{}jw&&jw.selesai();}
  const akun=via?'\nDitulis dengan akun Google: '+via:fallback?'\nCatatan: ditulis lewat akun penerima (akun evaluator belum bisa menulis: '+fallback+')':'';
  return kirimPesan(data,result)+akun;
@@ -1453,7 +1455,7 @@ async function returnReadHistory(){
 // v3.29: Pengembalian ditulis oleh Apps Script Drive akun evaluator lewat jendela kecil Google (sesi login evaluator sendiri),
 // sama dengan cara akun evaluator terhubung untuk Simpan Lampiran ke Drive. Riwayat edit Sheets menampilkan akun evaluator.
 let returnAkunEmail='';
-function bukaJendelaDataLengkap(){return EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null;}
+function bukaJendelaDataLengkap(){return TULIS_AKUN_EVALUATOR&&EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null;}
 function returnBukaJendela(apa='Mencatat Pengembalian'){
  try{const w=window.open('about:blank','aira-kembali-akun','popup=yes,width=480,height=560');
   if(w)w.document.write('<title>AIRA</title><p style="font:15px sans-serif;padding:24px">'+apa+' dengan akun Google Anda… Biasanya hanya beberapa detik dan jendela ini tertutup sendiri.<br><br>Bila Google meminta login atau izin (hanya pertama kali), selesaikan di jendela ini.</p>');
@@ -1509,15 +1511,15 @@ async function returnRun(){
  // Penerima Sheets hanya memeriksa data dan menentukan baris; bila akun evaluator belum bisa menulis, kembali ke cara lama.
  // Jendela Google dibuka sekarang (masih dalam klik Kirim) hanya bila akses akun perlu diambil/diperbarui; tertutup sendiri.
  // Jendela kecil Google dibuka sekarang (masih dalam klik Kirim) supaya tidak diblokir Chrome; tertutup sendiri.
- const pre=returnBukaJendela(),jw=jendelaAkun(pre);
+ const pre=TULIS_AKUN_EVALUATOR?returnBukaJendela():null,jw=jendelaAkun(pre);
  let result,via='';
  try{
-  result=await returnRpc('pengembalian',{...data,mode:'siapkan'});
+  result=await returnRpc('pengembalian',TULIS_AKUN_EVALUATOR?{...data,mode:'siapkan'}:data);
   if(result.prepare){
    try{if(!jw)throw Error(POPUP_DIBLOKIR);if(!Number.isInteger(result.row)||!Array.isArray(result.values))throw Error('Data baris dari Penerima tidak lengkap.');
     await jw.tulis({row:result.row,values:result.values});via=returnAkunEmail;result={...result,already:false};}
    catch(e){console.warn('[AIRA Pengembalian] tulis akun evaluator gagal:',e);via='';result=await returnRpc('pengembalian',data);result.fallback=e.message;}
-  }else if(!result.already)result.fallback='Apps Script Penerima belum versi terbaru (deploy New version)';
+  }else if(TULIS_AKUN_EVALUATOR&&!result.already)result.fallback='Apps Script Penerima belum versi terbaru (deploy New version)';
  }finally{try{pre&&!pre.closed&&pre.close();}catch{}jw&&jw.selesai();}
  driveResult((result.already?'Sudah tercatat':'Proses Berhasil')+'\nPengembalian tercatat pada baris '+result.row+'.\nEvaluator: '+(result.nama||note.author||result.evaluator)+'\nTanggal pengembalian: '+result.date+'\nWaktu catatan: '+note.timestamp+(via?'\nDitulis dengan akun Google: '+via:result.fallback?'\nCatatan: ditulis lewat akun penerima (akun evaluator belum bisa menulis: '+result.fallback+')':''),'https://docs.google.com/spreadsheets/d/1ZW9nmnYmrNIPVGifHxo0CBPweDHgj9WRIwWpo-59owE/edit');
 }
