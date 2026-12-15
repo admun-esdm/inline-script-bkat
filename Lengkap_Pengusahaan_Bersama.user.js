@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.27
+// @version      3.28
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -19,7 +19,6 @@
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @connect      www.googleapis.com
-// @connect      sheets.googleapis.com
 // @updateURL    https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Lengkap_Pengusahaan_Bersama.user.js
 // @downloadURL  https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Lengkap_Pengusahaan_Bersama.user.js
 // @homepageURL  https://github.com/admun-esdm/inline-script-bkat
@@ -1440,22 +1439,23 @@ async function returnTokenAkun(force=false,pre=null){
  const panel={step(){},ask(){},onAnswer(){},account(){},files(){},folder(){},mark(){},askWait:async()=>'yes'};
  const a=await driveAkses(panel,force,pre);returnAkunEmail=a.email||'';return a.token;
 }
+// v3.28: baris ditulis oleh Apps Script Drive akun evaluator (berjalan sebagai akun evaluator), bukan lewat Sheets API,
+// karena project Cloud bawaan Apps Script tidak bisa mengaktifkan Google Sheets API.
+function returnPostAkun(token,body){
+ return new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:DRIVE_WEB_APP_URL,timeout:60000,headers:{Authorization:'Bearer '+token,'Content-Type':'text/plain;charset=utf-8'},data:JSON.stringify(body),
+  onload:r=>{let v=null;try{v=JSON.parse(r.responseText||'null');}catch{}
+   if(v&&typeof v==='object')return v.ok?resolve(v):reject(Object.assign(Error(v.error||'Apps Script Drive menolak penulisan'),{server:true}));
+   const t=String(r.responseText||'');
+   if(/doPost|Script function not found/i.test(t))return reject(Error('Apps Script Drive akun evaluator belum versi terbaru (R23 belum di-deploy New version)'));
+   reject(Object.assign(Error('izin akun belum lengkap (HTTP '+r.status+'); jendela Google akan muncul lagi pada Pengembalian berikutnya'),{auth:true}));},
+  onerror:()=>reject(Error('koneksi ke Apps Script Drive terputus')),ontimeout:()=>reject(Error('Apps Script Drive belum merespons'))}));
+}
 async function returnTulisAkun(prep,tokenP){
- if(!/^[\w-]{20,}$/.test(prep.spreadsheetId||'')||!prep.sheetName||!Number.isInteger(prep.row)||!Array.isArray(prep.values))throw Error('Data baris dari Penerima tidak lengkap.');
- const a1="'"+String(prep.sheetName).replace(/'/g,"''")+"'!A"+prep.row+':I'+prep.row;
- const url='https://sheets.googleapis.com/v4/spreadsheets/'+prep.spreadsheetId+'/values/'+encodeURIComponent(a1);
- const jalan=async token=>{
-  const cek=(await gapi('GET',url,token,{timeout:30000})).v;
-  if((cek?.values||[]).some(r=>r.some(v=>String(v).trim())))throw Error('baris tujuan sudah terisi');
-  await gapi('PUT',url+'?valueInputOption=USER_ENTERED',token,{json:{range:a1,majorDimension:'ROWS',values:[prep.values]},timeout:30000});
- };
- // Bila perlu, akses diambil ulang lewat jendela kecil Google yang sudah dibuka saat tombol Kirim diklik (tidak diblokir Chrome).
- let token=await(tokenP||returnTokenAkun(false));
- try{await jalan(token);}
- catch(e){if(e.status!==403)throw e;const m=String(e.message||'');
-  // Bedakan: izin Sheets belum ada pada akses akun (scope) vs akun tidak punya akses edit ke file rekap.
-  if(/insufficient|scope/i.test(m))throw Error('izin Sheets belum ada pada akses akun '+returnAkunEmail+' (project Apps Script Drive akun evaluator belum meminta izin Sheets; periksa oauthScopes di appsscript.json)');
-  throw Error('akun '+returnAkunEmail+' tidak punya akses Editor ke spreadsheet rekap Pengembalian ('+m.replace(/^Google Drive:\s*/,'')+')');}
+ if(!Number.isInteger(prep.row)||!Array.isArray(prep.values))throw Error('Data baris dari Penerima tidak lengkap.');
+ if(!EXEC_URL.test(DRIVE_WEB_APP_URL))throw Error('URL Apps Script Drive belum diatur');
+ const token=await(tokenP||returnTokenAkun(false));
+ try{const r=await returnPostAkun(token,{mode:'pengembalian',row:prep.row,values:prep.values});if(r.email)returnAkunEmail=r.email;}
+ catch(e){if(e.auth){try{GM_setValue(RETURN_SHEETS_OK,'');}catch{}}throw e;}
  try{GM_setValue(RETURN_SHEETS_OK,returnAkunEmail.toLowerCase());}catch{}
 }
 async function returnRun(){
