@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.4.0
+// @version      1.4.1
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -427,8 +427,12 @@ async function openPopup(){
    const col=v[0]==='wajib'?['#fffaeb','#b54708']:v[0]==='tidak'?['#ecfdf3','#067647']:['#f9fafb','#475467'];
    box.innerHTML=`<div class="co" style="background:${col[0]};border-color:${col[1]}55"><div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline"><span>📊 Skala usaha: <b>${esc(sk||'—')}</b></span><span>Debit rencana pemohon: <b>${deb!==null?esc(deb.toLocaleString('id-ID'))+' m³/hari':'—'}</b></span></div><div style="margin-top:6px;font-weight:800;color:${col[1]}">${esc(v[1])}</div>${r.error?`<div style="font-size:12px;color:#667085;margin-top:4px">${esc(r.error)}</div>`:''}<div style="font-size:11.5px;color:#667085;margin-top:4px">Laporan Pendahuluan wajib untuk Mikro/Kecil dengan debit &gt; 10 m³/hari serta Menengah &amp; Besar.</div></div>`;};
   if(skalaInfo&&!skalaInfo.error){tampil(skalaInfo);return;}
+  // Langsung dari hasil yang sudah dihitung Cek Lokasi Sumur (pramuat saat halaman dibuka / klik Cek Lokasi).
+  try{const c=JSON.parse(localStorage.getItem('aira-skala:'+(labeled('Nomor Tracking')||location.pathname))||'null');if(c&&(c.skala||c.rencana)){skalaInfo=c;tampil(c);return;}}catch{}
   tampil(null);mintaSkala().then(r=>{skalaInfo=r;tampil(r);});
  }
+ // Pramuat skala usaha bila ada dokumen Laporan Pendahuluan
+ if(docs.some(x=>/laporan\s+pendahuluan/i.test(x.title))){let ada=false;try{ada=!!localStorage.getItem('aira-skala:'+(labeled('Nomor Tracking')||location.pathname));}catch{}if(!ada)mintaSkala().then(r=>{if(!r.error)skalaInfo=r;});}
  async function show(i){
   cur=(i+docs.length)%docs.length;const d=docs[cur];renderList();
   $('.tt').textContent=d.no+' / '+docs.length+' · '+d.title;$('.jt').textContent=d.title;

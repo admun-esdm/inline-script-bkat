@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.69
+// @version      1.70
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -1301,12 +1301,16 @@ function showReport(sections,plain,fill){
 const check=document.createElement('button');check.type='button';check.textContent='Cek Lokasi Sumur';
 check.style.cssText='position:fixed;right:25px;bottom:270px;z-index:99999;background:#a65e0a;color:white;padding:14px;border:0;border-radius:8px;cursor:pointer';
 document.body.append(check);
+// Skala usaha + debit rencana disimpan per nomor tracking, supaya Evaluasi Dokumen (Laporan Pendahuluan) bisa langsung menampilkan tanpa menunggu.
+function skalaDari(txt){const m=String(txt||'').match(/:\s*(Mikro|Kecil|Menengah|Besar)\b/i)||String(txt||'').match(/\b(Mikro|Kecil|Menengah|Besar)\b/i);return m?m[1].charAt(0).toUpperCase()+m[1].slice(1).toLowerCase():'';}
+function simpanSkala(well,txt){try{const t=clean(detail('Nomor Tracking'))||PW.location.pathname;const rec={t:Date.now(),skala:skalaDari(txt),rencana:clean(well?.rencana||''),teks:String(txt||'')};
+ if(!rec.skala&&!rec.rencana)return rec;PW.localStorage.setItem('aira-skala:'+t,JSON.stringify(rec));return rec;}catch{return null;}}
 // Pramuat data dari Apps Script (sumur perusahaan & skala usaha) saat halaman dibuka, agar klik Cek Lokasi Sumur tinggal menampilkan hasil.
 const pramuat=async()=>{try{if(check.style.display==='none'||check.disabled)return;let well=null;try{well=readWell(document);}catch{}
  if(!well){const r=(await Promise.all([...document.querySelectorAll('iframe[src]')].map(f=>readFrame(f,true).catch(()=>null)))).filter(Boolean);if(r.length!==1)return;well=r[0];}
  if(!well||well.imbuhan)return;let pc='';try{pc=readScaleData().company;}catch{}pc=pc||well.company||'';
  if(clean(pc))cariSumurPerusahaan(pc);
- if(!well.setuju)scaleSummary(well.company).catch(()=>{});}catch(e){}};
+ if(!well.setuju)scaleSummary(well.company).then(t=>simpanSkala(well,t)).catch(()=>{});}catch(e){}};
 setTimeout(pramuat,3000);setTimeout(pramuat,12000);
 // Info untuk Evaluasi Dokumen (Laporan Pendahuluan): skala usaha + debit rencana pemohon.
 PW.addEventListener('message',async e=>{if(e.origin!==PW.location.origin||e.data?.kind!=='AIRA_SKALA_REQ')return;const nonce=e.data.nonce;
@@ -1314,8 +1318,8 @@ PW.addEventListener('message',async e=>{if(e.origin!==PW.location.origin||e.data
   if(!well){const r=(await Promise.all([...document.querySelectorAll('iframe[src]')].map(f=>readFrame(f,true).catch(()=>null)))).filter(Boolean);well=r[0]||null;}
   if(!well)throw Error('Data Teknis belum terbaca; buka bagian Data Teknis lalu buka lagi dokumen ini.');
   const txt=well.setuju||well.imbuhan?'Skala usaha tidak diperlukan untuk jenis persetujuan ini.':await scaleSummary(well.company||'');
-  const m=String(txt).match(/:\s*(Mikro|Kecil|Menengah|Besar)\b/i)||String(txt).match(/\b(Mikro|Kecil|Menengah|Besar)\b/i);
-  PW.postMessage({kind:'AIRA_SKALA_HASIL',nonce,skala:m?m[1].charAt(0).toUpperCase()+m[1].slice(1).toLowerCase():'',teks:txt,rencana:clean(well.rencana||'')},PW.location.origin);}
+  if(!well.setuju&&!well.imbuhan)simpanSkala(well,txt);
+  PW.postMessage({kind:'AIRA_SKALA_HASIL',nonce,skala:skalaDari(txt),teks:txt,rencana:clean(well.rencana||'')},PW.location.origin);}
  catch(err){PW.postMessage({kind:'AIRA_SKALA_HASIL',nonce,error:err.message},PW.location.origin);}});
  // Dewatering memakai daftar banyak sumur; Cek Lokasi Sumur belum mendukungnya, jadi tombol disembunyikan.
  const checkVis=()=>{check.style.display=/dewatering/i.test(detail('Jenis Izin'))?'none':'';};checkVis();setTimeout(checkVis,1500);setTimeout(checkVis,4000);
@@ -1336,6 +1340,7 @@ check.onclick=async()=>{
   // Mulai cari sumur perusahaan sejak awal (paralel dengan cek wilayah), hasilnya dipakai bagian Jarak antarsumur.
   if(!well.imbuhan){let pc='';try{pc=readScaleData().company;}catch{}pc=pc||well.company||'';if(clean(pc))cariSumurPerusahaan(pc);}
   const [region,scale]=await Promise.all([ukur('Wilayah & CAT',regionLookup(point,false,well.screen,well.kedalaman)),ukur('Skala usaha',well.imbuhan?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Sumur Pantau/Imbuhan.'):well.setuju?Promise.resolve('Skala usaha: tidak diperlukan untuk Persetujuan Penggunaan Air Tanah.'):scaleSummary(well.company))]);
+  if(!well.setuju&&!well.imbuhan)simpanSkala(well,scale);
   try{rows=await locP;}catch(e){projectError=e.message;}
   const missingProject=rows.length>0&&rows.every(r=>noProjectData(r.raw));
   let results=[];try{results=rows.filter(r=>!noProjectData(r.raw)).map((r,i)=>{const ring=polygonPoints(r.raw);let status=pointInPolygon(point,ring),dist=null;if(status==='outside'){dist=jarakKeBatas(point,ring);if(dist<=TOLERANSI_PROYEK_M)status='near';}return {name:r.id&&r.id!=='-'?r.id:'Lokasi '+(i+1),status,dist};});}catch(e){projectError=e.message;}
