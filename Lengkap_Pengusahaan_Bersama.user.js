@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.24
+// @version      3.25
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -19,6 +19,7 @@
 // @connect      script.google.com
 // @connect      script.googleusercontent.com
 // @connect      www.googleapis.com
+// @connect      sheets.googleapis.com
 // @updateURL    https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Lengkap_Pengusahaan_Bersama.user.js
 // @downloadURL  https://raw.githubusercontent.com/admun-esdm/inline-script-bkat/main/Lengkap_Pengusahaan_Bersama.user.js
 // @homepageURL  https://github.com/admun-esdm/inline-script-bkat
@@ -1429,6 +1430,29 @@ async function returnReadHistory(){
  throw Error('Riwayat tersimpan belum terbaca. Buka Catatan Kesimpulan atau refresh INLINE; tidak perlu menyimpan ulang catatan yang sudah muncul pada riwayat.');
 }
 
+// Pengembalian ditulis ke Sheets dengan token akun Google evaluator (token yang sama dengan Simpan Lampiran ke Drive).
+let returnAkunEmail='';
+async function returnTokenAkun(force=false){
+ const panel={step(){},ask(){},onAnswer(){},account(){},files(){},folder(){},mark(){},askWait:async()=>'yes'};
+ if(!String(await GM_getValue(DRIVE_AKUN.email,'')||'').trim())throw Error('akun Google belum dihubungkan; pakai Simpan Lampiran ke Drive sekali untuk memilih akun');
+ const a=await driveAkses(panel,force);returnAkunEmail=a.email||'';return a.token;
+}
+async function returnTulisAkun(prep){
+ if(!/^[\w-]{20,}$/.test(prep.spreadsheetId||'')||!prep.sheetName||!Number.isInteger(prep.row)||!Array.isArray(prep.values))throw Error('Data baris dari Penerima tidak lengkap.');
+ const a1="'"+String(prep.sheetName).replace(/'/g,"''")+"'!A"+prep.row+':I'+prep.row;
+ const url='https://sheets.googleapis.com/v4/spreadsheets/'+prep.spreadsheetId+'/values/'+encodeURIComponent(a1);
+ const jalan=async token=>{
+  const cek=(await gapi('GET',url,token,{timeout:30000})).v;
+  if((cek?.values||[]).some(r=>r.some(v=>String(v).trim())))throw Error('baris tujuan sudah terisi');
+  await gapi('PUT',url+'?valueInputOption=USER_ENTERED',token,{json:{range:a1,majorDimension:'ROWS',values:[prep.values]},timeout:30000});
+ };
+ let token=await returnTokenAkun();
+ try{await jalan(token);}
+ catch(e){if(e.status!==401&&e.status!==403)throw e;
+  // Token lama belum memuat izin Sheets: minta ulang sekali.
+  await GM_deleteValue(DRIVE_AKUN.cache);token=await returnTokenAkun(true);
+  try{await jalan(token);}catch(e2){throw Error(e2.status===403?'akun '+returnAkunEmail+' belum punya izin edit rekap atau izin Sheets belum diberikan':e2.message);}}
+}
 async function returnRun(){
  const clickedAt=Date.now(),identity=await returnRpc('pengembalian_profile',{});
  const permit=detail('Jenis Izin'),tracking=detail('Nomor Tracking'),id=detail('ID Izin (OSS)');
@@ -1449,8 +1473,15 @@ async function returnRun(){
  // 27/11/2026: konfirmasi sebelum dicatat, seperti Kirim ke OSS Adit.
  const baris=[['Jenis izin',permit],['Tracking',tracking],['ID Izin OSS',idKirim&&idKirim!==tracking?idKirim:''],['Nama',company],['Provinsi',province],['Evaluator',note.author],['Waktu catatan',note.timestamp],['Catatan',note.text]];
  if(!await AIRA_MODAL.confirm(baris.filter(([,v])=>v&&String(v).trim()).map(([k,v])=>k+': '+String(v).replace(/\s*\n+\s*/g,' ').trim()).join('\n'),{title:'Catat pengembalian berkas?',ok:'Kirim',source:'Pengembalian',width:540}))return;
- const result=await returnRpc('pengembalian',{id:idKirim,tracking,company,province,permit,note:note.text,noteAuthor:note.author,noteTime:note.timestamp,clickedAt});
- driveResult((result.already?'Sudah tercatat':'Proses Berhasil')+'\nPengembalian tercatat pada baris '+result.row+'.\nEvaluator: '+(result.nama||note.author||result.evaluator)+'\nTanggal pengembalian: '+result.date+'\nWaktu catatan: '+note.timestamp,'https://docs.google.com/spreadsheets/d/1ZW9nmnYmrNIPVGifHxo0CBPweDHgj9WRIwWpo-59owE/edit');
+ const data={id:idKirim,tracking,company,province,permit,note:note.text,noteAuthor:note.author,noteTime:note.timestamp,clickedAt};
+ // Ditulis memakai akun Google evaluator sendiri (sama dengan Simpan Lampiran ke Drive), supaya riwayat edit Sheets menampilkan akun evaluator.
+ // Penerima Sheets hanya memeriksa data dan menentukan baris; bila akun evaluator belum bisa menulis, kembali ke cara lama.
+ let result=await returnRpc('pengembalian',{...data,mode:'siapkan'}),via='';
+ if(result.prepare){
+  try{await returnTulisAkun(result);via=returnAkunEmail;result={...result,already:false};}
+  catch(e){console.warn('[AIRA Pengembalian] tulis akun evaluator gagal:',e);via='';result=await returnRpc('pengembalian',data);result.fallback=e.message;}
+ }
+ driveResult((result.already?'Sudah tercatat':'Proses Berhasil')+'\nPengembalian tercatat pada baris '+result.row+'.\nEvaluator: '+(result.nama||note.author||result.evaluator)+'\nTanggal pengembalian: '+result.date+'\nWaktu catatan: '+note.timestamp+(via?'\nDitulis dengan akun Google: '+via:result.fallback?'\nCatatan: ditulis lewat akun penerima (akun evaluator belum bisa menulis: '+result.fallback+')':''),'https://docs.google.com/spreadsheets/d/1ZW9nmnYmrNIPVGifHxo0CBPweDHgj9WRIwWpo-59owE/edit');
 }
 button('Pengembalian',420,()=>returnRun());
 // R19: tombol Data Lengkap hanya tampil pada jenis izinnya masing-masing.
