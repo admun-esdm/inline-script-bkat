@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.68
+// @version      1.69
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -1308,6 +1308,15 @@ const pramuat=async()=>{try{if(check.style.display==='none'||check.disabled)retu
  if(clean(pc))cariSumurPerusahaan(pc);
  if(!well.setuju)scaleSummary(well.company).catch(()=>{});}catch(e){}};
 setTimeout(pramuat,3000);setTimeout(pramuat,12000);
+// Info untuk Evaluasi Dokumen (Laporan Pendahuluan): skala usaha + debit rencana pemohon.
+PW.addEventListener('message',async e=>{if(e.origin!==PW.location.origin||e.data?.kind!=='AIRA_SKALA_REQ')return;const nonce=e.data.nonce;
+ try{let well=null;try{well=readWell(document);}catch{}
+  if(!well){const r=(await Promise.all([...document.querySelectorAll('iframe[src]')].map(f=>readFrame(f,true).catch(()=>null)))).filter(Boolean);well=r[0]||null;}
+  if(!well)throw Error('Data Teknis belum terbaca; buka bagian Data Teknis lalu buka lagi dokumen ini.');
+  const txt=well.setuju||well.imbuhan?'Skala usaha tidak diperlukan untuk jenis persetujuan ini.':await scaleSummary(well.company||'');
+  const m=String(txt).match(/:\s*(Mikro|Kecil|Menengah|Besar)\b/i)||String(txt).match(/\b(Mikro|Kecil|Menengah|Besar)\b/i);
+  PW.postMessage({kind:'AIRA_SKALA_HASIL',nonce,skala:m?m[1].charAt(0).toUpperCase()+m[1].slice(1).toLowerCase():'',teks:txt,rencana:clean(well.rencana||'')},PW.location.origin);}
+ catch(err){PW.postMessage({kind:'AIRA_SKALA_HASIL',nonce,error:err.message},PW.location.origin);}});
  // Dewatering memakai daftar banyak sumur; Cek Lokasi Sumur belum mendukungnya, jadi tombol disembunyikan.
  const checkVis=()=>{check.style.display=/dewatering/i.test(detail('Jenis Izin'))?'none':'';};checkVis();setTimeout(checkVis,1500);setTimeout(checkVis,4000);
 check.onclick=async()=>{

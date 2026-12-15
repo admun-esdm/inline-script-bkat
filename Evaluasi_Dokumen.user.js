@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         AIRA Evaluasi Dokumen
 // @namespace    inline-rekan
-// @version      1.3.2
+// @version      1.4.0
 // @description  Evaluasi semua Dokumen Persyaratan dalam satu pop up; catatan tersimpan langsung ke INLINE
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -385,7 +385,7 @@ async function openPopup(){
  <div class="hd"><img src="${LOGO}" alt="Kementerian ESDM"><div><h2>Evaluasi Dokumen Persyaratan</h2><div class="sub">${sub}</div></div><div class="prog"><div class="bar"></div><span class="pt"></span></div><button class="x" data-a="close" title="Tutup">✕</button></div>
  <div class="bd"><div class="ls"><div class="lsh">Persyaratan (${docs.length})</div><div class="items"></div></div>
  <div class="vw"><div class="tb"><button data-a="prev">‹ Sebelumnya</button><span class="tt"></span><button data-a="tab">↗ Tab baru</button><button data-a="next">Berikutnya ›</button></div><div class="cv"></div></div>
- <div class="fm"><div><div class="jd">Jenis Dokumen</div><div class="jt"></div></div><div class="cow"></div><div class="kgkw"></div><div class="ev" style="display:flex;flex-direction:column;gap:14px"></div></div></div>
+ <div class="fm"><div><div class="jd">Jenis Dokumen</div><div class="jt"></div></div><div class="cow"></div><div class="skw"></div><div class="kgkw"></div><div class="ev" style="display:flex;flex-direction:column;gap:14px"></div></div></div>
  <div class="ft"><span class="nt">Catatan tersimpan langsung ke INLINE setiap kali Simpan diklik, sama seperti tombol Evaluasi.</span><button class="btn gh" data-a="close">Tutup</button><button class="btn ks" data-a="kes" title="Pilih catatan persyaratan yang dimasukkan ke Kesimpulan Evaluasi">📋 Kesimpulan evaluasi</button><button class="btn" data-a="save">Simpan</button><button class="btn p" data-a="savenext">Simpan &amp; berikutnya →</button></div>
  </div></div>`;
  const $=s=>root.querySelector(s);
@@ -410,13 +410,32 @@ async function openPopup(){
   $('.bar').innerHTML=`<i style="width:${ok/docs.length*100}%;background:#12B76A"></i><i style="width:${no/docs.length*100}%;background:#F04438"></i><i style="width:${other/docs.length*100}%;background:#53B1FD"></i>`;
   $('.pt').textContent=n+' dari '+docs.length+' dievaluasi';
  }
+ // Laporan Pendahuluan: tampilkan skala usaha + debit rencana pemohon (dari script Cek Lokasi Sumur) dan apakah dokumen ini wajib.
+ // Wajib untuk Mikro/Kecil dengan debit > 10 m3/hari, serta untuk Menengah & Besar.
+ let skalaInfo=null,skalaP=null;
+ const mintaSkala=()=>skalaP||(skalaP=new Promise(res=>{const nonce=crypto.randomUUID();
+  const h=e=>{if(e.origin!==location.origin||e.data?.kind!=='AIRA_SKALA_HASIL'||e.data.nonce!==nonce)return;clearTimeout(t);window.removeEventListener('message',h);res(e.data);};
+  const t=setTimeout(()=>{window.removeEventListener('message',h);skalaP=null;res({error:'Script Cek Lokasi Sumur (v1.69 ke atas) tidak merespons.'});},60000);
+  window.addEventListener('message',h);window.postMessage({kind:'AIRA_SKALA_REQ',nonce},location.origin);}));
+ function renderSkala(d){
+  const box=$('.skw');if(!box)return;if(!/laporan\s+pendahuluan/i.test(d?.title||'')){box.innerHTML='';return;}
+  const tampil=r=>{if(docs[cur]!==d)return;
+   if(!r){box.innerHTML='<div class="co" style="background:#f9fafb;border-color:#eaecf0">📊 Membaca skala usaha &amp; debit rencana…</div>';return;}
+   const sk=r.skala||'',num=parseFloat((String(r.rencana||'').match(/\d[\d.,]*/)||[''])[0].replace(/\.(?=\d{3}(\D|$))/g,'').replace(',','.')),deb=Number.isFinite(num)?num:null;
+   const umk=/mikro|kecil/i.test(sk),mb=/menengah|besar/i.test(sk);
+   const v=mb?['wajib','Wajib — skala usaha '+sk]:umk&&deb!==null?(deb>10?['wajib','Wajib — '+sk+' dengan debit > 10 m³/hari']:['tidak','Tidak wajib — '+sk+' dengan debit ≤ 10 m³/hari']):['cek','Periksa manual — '+(sk?'debit rencana belum terbaca':'skala usaha belum terbaca')];
+   const col=v[0]==='wajib'?['#fffaeb','#b54708']:v[0]==='tidak'?['#ecfdf3','#067647']:['#f9fafb','#475467'];
+   box.innerHTML=`<div class="co" style="background:${col[0]};border-color:${col[1]}55"><div style="display:flex;gap:14px;flex-wrap:wrap;align-items:baseline"><span>📊 Skala usaha: <b>${esc(sk||'—')}</b></span><span>Debit rencana pemohon: <b>${deb!==null?esc(deb.toLocaleString('id-ID'))+' m³/hari':'—'}</b></span></div><div style="margin-top:6px;font-weight:800;color:${col[1]}">${esc(v[1])}</div>${r.error?`<div style="font-size:12px;color:#667085;margin-top:4px">${esc(r.error)}</div>`:''}<div style="font-size:11.5px;color:#667085;margin-top:4px">Laporan Pendahuluan wajib untuk Mikro/Kecil dengan debit &gt; 10 m³/hari serta Menengah &amp; Besar.</div></div>`;};
+  if(skalaInfo&&!skalaInfo.error){tampil(skalaInfo);return;}
+  tampil(null);mintaSkala().then(r=>{skalaInfo=r;tampil(r);});
+ }
  async function show(i){
   cur=(i+docs.length)%docs.length;const d=docs[cur];renderList();
   $('.tt').textContent=d.no+' / '+docs.length+' · '+d.title;$('.jt').textContent=d.title;
   $('.cv').innerHTML='<div class="note">Membuka dokumen…</div>';
   $('.fm').classList.remove('rise');void $('.fm').offsetWidth;$('.fm').classList.add('rise');
   const kg=$('.kgkw');kg.innerHTML=canKgk(d)?'<button class="kgk" data-a="kgk"><span style="font-size:20px">▤</span><span>Cek Gambar Konstruksi<small>Cocokkan gambar dengan Data Teknis, lalu isi otomatis</small></span></button>':'';
-  renderCoord();
+  renderCoord();renderSkala(d);
   {const r=cocokRec();form=evalForm($('.ev'),d,docKoord(d)&&r?.narasi&&r.status!=='belum'?{suggest:{label:'Pakai hasil Cocokkan Koordinat'+(r.status==='kembali'?' (Tolak)':''),text:r.narasi,status:r.status==='kembali'?'Tolak':'Setuju'}}:{});}
   try{const f=await loadForm(d);if(docs[cur]!==d)return;$('.cv').innerHTML=f.pdf?`<iframe src="${esc(f.pdf)}" title="${esc(d.title)}"></iframe>`:'<div class="note">Pratinjau dokumen tidak tersedia. Gunakan ↗ Tab baru.</div>';}
   catch(e){if(docs[cur]===d)$('.cv').innerHTML=`<div class="note">${esc(e.message)}</div>`;}
