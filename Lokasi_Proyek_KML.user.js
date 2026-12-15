@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Unduh KML Lokasi Proyek
 // @namespace    inline-rekan
-// @version      1.67
+// @version      1.68
 // @description  Unduh KML dan cek koordinat sumur dalam poligon data_lokasi_proyek
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
@@ -1052,6 +1052,14 @@ function showReport(sections,plain,fill){
     const pairNear=new Set();for(const p of pts){let best=null;for(const q of pairs)if((q.a===p||q.b===p)&&(!best||q.d<best.d))best=q;if(best)pairNear.add(best);}
     const ex=Math.max(30,M.m||0,...pts.map(p=>Math.abs(p.lng-M.lng)*KX)),ey=Math.max(30,M.m||0,...pts.map(p=>Math.abs(p.lat-M.lat)*KY));
     let z=20;while(z>3&&(ex/mpp(z)>W/2-110||ey/mpp(z)>H/2-50))z--;
+    const POLY=(M.poly||[]).filter(q=>q.ring?.length>=3);let showPoly=POLY.length>0;
+    // Status sumur terhadap poligon (dalam / di luar, jarak ke batas)
+    let polyInfo='';if(POLY.length){const pt=[M.lng,M.lat];const ins=POLY.some(q=>{try{return pointInPolygon(pt,q.ring)!=='outside';}catch{return false;}});
+     if(!ins){let dmin=Infinity;for(const q of POLY){try{dmin=Math.min(dmin,jarakKeBatas(pt,q.ring));}catch{}}
+     // Aturan toleransi: titik sumur di luar garis batas poligon paling jauh TOLERANSI_PROYEK_M (10 m) tetap dinyatakan masuk.
+     polyInfo=!Number.isFinite(dmin)?'Sumur di LUAR poligon lokasi proyek':dmin<=TOLERANSI_PROYEK_M?'Sumur '+dmin.toFixed(1).replace('.',',')+' m di luar garis poligon — masih masuk (toleransi '+TOLERANSI_PROYEK_M+' m)':'Sumur di LUAR poligon lokasi proyek ('+(dmin>=1000?(dmin/1000).toFixed(2).replace('.',',')+' km':Math.round(dmin)+' m')+' dari batas, toleransi '+TOLERANSI_PROYEK_M+' m)';}else polyInfo='Sumur di dalam poligon lokasi proyek';}
+    const fitPoly=()=>{const all=[[M.lng,M.lat],...POLY.flatMap(q=>q.ring)];let fz=20;const f=zz=>{const xs=all.map(p=>wx(p[0],zz)),ys=all.map(p=>wy(p[1],zz));return [Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),(Math.max(...xs)+Math.min(...xs))/2,(Math.max(...ys)+Math.min(...ys))/2];};
+     while(fz>3){const [w,h]=f(fz);if(w<=W-180&&h<=H-90)break;fz--;}const r=f(fz);z=fz;cx=r[2];cy=r[3];draw2();};
     let cx=wx(M.lng,z),cy=wy(M.lat,z);
     const box=document.createElement('details');box.className='jmapbox';box.open=false;const su=document.createElement('summary');su.textContent='🛰 Peta sebaran sumur (citra satelit, radius 1 km) — klik untuk membuka';
     const wrap=el('div','jmapw'),cv=document.createElement('canvas');cv.width=W*DPR;cv.height=H*DPR;cv.className='jmap';const g=cv.getContext('2d');
@@ -1087,6 +1095,8 @@ function showReport(sections,plain,fill){
       const wtx=((tx%n)+n)%n;for(let up=1;up<=5&&z-up>=0;up++){const p=tiles.get(src+'|'+L+'/'+(z-up)+'/'+(ty>>up)+'/'+(wtx>>up));if(p&&p.img){const s=256/2**up;g.drawImage(p.img,(wtx%2**up)*s,(ty%2**up)*s,s,s,dx,dy,256,256);break;}}}
      const st=stat[src];msg.hidden=!(st.err&&!st.ok);msg.textContent='Citra satelit gagal dimuat (cek koneksi / izinkan akses domain peta di Tampermonkey). Posisi sumur tetap ditampilkan.';
      const [sx,sy]=toS(M.lng,M.lat);
+     if(showPoly)for(const q of POLY){g.beginPath();q.ring.forEach((p,i)=>{const [x,y]=toS(p[0],p[1]);i?g.lineTo(x,y):g.moveTo(x,y);});g.closePath();g.fillStyle='rgba(46,144,250,.20)';g.fill();g.lineWidth=2.5;g.strokeStyle='#2e90fa';g.setLineDash([]);g.stroke();
+      let ax=0,ay=0;for(const p of q.ring){const [x,y]=toS(p[0],p[1]);ax+=x;ay+=y;}ax/=q.ring.length;ay/=q.ring.length;lbl('▱ Lokasi proyek '+q.name,ax,ay,{a:'center',w:700,c:'#b2ddff',s:12});}
      if(M.m){const r=M.m/mpp(z);g.beginPath();g.arc(sx,sy,r,0,7);g.fillStyle=M.umum?'rgba(253,176,34,.12)':'rgba(240,68,56,.10)';g.fill();g.setLineDash([7,5]);g.lineWidth=2;g.strokeStyle=M.umum?'#fdb022':'#ff5a4f';g.stroke();g.setLineDash([]);lbl('batas '+M.m+' m',sx+r*0.71+4,sy-r*0.71-4,{c:WT,w:700});}
      const P=new Map(pts.map(p=>[p,toS(p.lng,p.lat)]));
      // garis antarsumur: putus-putus biru muda
@@ -1111,7 +1121,8 @@ function showReport(sections,plain,fill){
       else{const q=P.get(hov.p);const sg=segs.find(x=>!x.antar&&x.b===hov.p);if(sg&&hov.p.d>=5)terang(sg);cincin(q[0],q[1]);}}
      const nice=[5,10,20,25,50,100,200,250,500,1000,2000,5000].find(v=>v/mpp(z)>=80)||5000,len=nice/mpp(z);
      g.fillStyle='rgba(255,255,255,.85)';g.fillRect(10,H-30,len+16,22);g.fillStyle='#101828';g.fillRect(18,H-14,len,3);g.font='600 11px system-ui';g.textAlign='left';g.fillText(nice>=1000?nice/1000+' km':nice+' m',18,H-18);
-     lbl('U ▲',W-14,22,{a:'right',w:800,s:13});}
+     lbl('U ▲',W-14,22,{a:'right',w:800,s:13});
+     if(POLY.length&&polyInfo){g.font='700 12.5px system-ui,sans-serif';const tw=g.measureText(polyInfo).width+20,ox=(W-tw)/2,luar=/LUAR/.test(polyInfo);g.fillStyle=luar?'rgba(254,243,242,.95)':'rgba(239,248,255,.95)';g.fillRect(ox,10,tw,26);g.strokeStyle=luar?'#f04438':'#2e90fa';g.lineWidth=1.5;g.strokeRect(ox,10,tw,26);g.fillStyle=luar?'#b42318':'#175cd3';g.textAlign='center';g.fillText(polyInfo,W/2,28);}}
     const pos=e=>{const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];};
     const zoomAt=(nz,px,py)=>{nz=Math.max(3,Math.min(src==='google'?21:19,nz));if(nz===z)return;const f=2**(nz-z);cx=(cx+px-W/2)*f-(px-W/2);cy=(cy+py-H/2)*f-(py-H/2);z=nz;draw2();};
     let drag=null;cv.addEventListener('mousedown',e=>{drag=[e.clientX,e.clientY,cx,cy];cv.style.cursor='grabbing';e.preventDefault();});
@@ -1135,6 +1146,8 @@ function showReport(sections,plain,fill){
     cv.addEventListener('dblclick',e=>{const [x,y]=pos(e);zoomAt(z+1,x,y);});
     btn('+','Perbesar',()=>zoomAt(z+1,W/2,H/2));btn('−','Perkecil',()=>zoomAt(z-1,W/2,H/2));
     const z0=z;btn('⌖','Kembali ke sumur dimohonkan',()=>{z=z0;cx=wx(M.lng,z);cy=wy(M.lat,z);draw2();});
+    if(POLY.length){const pb=btn('▱ Lihat poligon proyek','Perkecil peta agar poligon lokasi proyek OSS dan sumur yang dimohonkan terlihat bersamaan',()=>{showPoly=true;fitPoly();});pb.className='jly on';}
+    if(POLY.length)su.textContent='🛰 Peta sebaran sumur & poligon lokasi proyek (citra satelit) — klik untuk membuka';
     const lb={};for(const [k,t] of [['sat','Satelit'],['hib','Hibrid'],['peta','Peta']]){lb[k]=btn(t,'Ganti tampilan: '+t,()=>{lay=k;for(const b of Object.values(lb))b.classList.toggle('on',b===lb[lay]);draw2();});lb[k].className='jly'+(k===lay?' on':'');}
     const AN={dekat:'↔ Terdekat',semua:'↔ Semua',off:'↔ Sembunyi'},ab=btn(AN[antar],'Garis jarak antarsumur: terdekat / semua pasangan / sembunyikan',b=>{antar=antar==='dekat'?'semua':antar==='semua'?'off':'dekat';b.textContent=AN[antar];draw2();});ab.className='jly jan';
     const bar=el('div','jleg');
@@ -1146,10 +1159,10 @@ function showReport(sections,plain,fill){
      const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([s],{type:'application/vnd.google-earth.kml+xml'}));a.download='Sebaran_sumur_'+String(M.pers||'perusahaan').replace(/[^\w]+/g,'_').slice(0,60)+'.kml';document.body.append(a);a.click();a.remove();};
     const b1=el('button','jbtn','🌍 Unduh KML (buka di Google Earth)');b1.type='button';b1.onclick=e=>{e.preventDefault();kml();};
     const b2=el('a','jbtn','🗺 Buka di Google Maps');b2.href='https://www.google.com/maps/search/?api=1&query='+M.lat+','+M.lng;b2.target='_blank';b2.rel='noopener';
-    const lg=el('span','jlg');lg.innerHTML='<i style="background:#fff500;border:2px solid #000"></i>dimohonkan <i style="background:#f04438;border:2px solid #fff500;box-shadow:0 0 0 1px #999"></i>terdekat '+(M.m?'<i style="background:'+WC+'"></i>&lt; '+M.m+' m <i style="background:#32d583"></i>aman ':'<i style="background:#53b1fd"></i>sumur lain ')+'<i style="background:#d0d5dd"></i>sumur sama <b class="jls"></b>jarak ke sumur dimohonkan <b class="jld"></b>jarak antarsumur';
+    const lg=el('span','jlg');lg.innerHTML='<i style="background:#fff500;border:2px solid #000"></i>dimohonkan <i style="background:#f04438;border:2px solid #fff500;box-shadow:0 0 0 1px #999"></i>terdekat '+(M.m?'<i style="background:'+WC+'"></i>&lt; '+M.m+' m <i style="background:#32d583"></i>aman ':'<i style="background:#53b1fd"></i>sumur lain ')+'<i style="background:#d0d5dd"></i>sumur sama '+(POLY.length?'<i style="background:rgba(46,144,250,.3);border:2px solid #2e90fa;border-radius:2px"></i>lokasi proyek OSS ':'')+'<b class="jls"></b>jarak ke sumur dimohonkan <b class="jld"></b>jarak antarsumur';
     bar.append(b1,b2,lg);box.append(su,wrap,bar);body.append(box);cv.style.cursor='grab';
     // Peta diperkecil saat pop up dibuka; citra baru dimuat ketika peta dibuka.
-    let sudah=false;box.addEventListener('toggle',()=>{if(box.open&&!sudah){sudah=true;render();}});}
+    let sudah=false;box.addEventListener('toggle',()=>{if(box.open&&!sudah){sudah=true;if(!pts.length&&POLY.length)fitPoly();render();}});}
    if(sec.table){const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);
     sec.table.rows.forEach((r,i)=>{const tr=document.createElement('tr');if(sec.table.kuning?.[i])tr.className='y'+(sec.table.warn[i]?' yw':'');else if(sec.table.warn[i])tr.className=sec.table.umum?'y':'w';else if(sec.table.pass?.[i])tr.className='g';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table.head);wrap.append(t);body.append(wrap);body.append(unduhTabelBar(sec,t));}
    if(sec.table2){const d=document.createElement('details');d.className='jt2';const su=document.createElement('summary');su.textContent=sec.table2.title;d.append(su);const wrap=el('div','jt');const t=document.createElement('table');const hr=document.createElement('tr');sec.table2.head.forEach(h=>hr.append(el('th',null,h)));t.append(hr);sec.table2.rows.forEach(r=>{const tr=document.createElement('tr');tr.className='jx';r.forEach(c=>tr.append(el('td',null,c)));t.append(tr);});urutkanTabel(t,sec.table2.head);wrap.append(t);d.append(wrap);body.append(d);}}
@@ -1365,6 +1378,9 @@ check.onclick=async()=>{
   let jarak=null;const geoP=cocokGeoPoint(cocokRec());
   if(!well.imbuhan){check.textContent='Mengecek jarak sumur…';try{jarak=await ukur('Jarak antarsumur',jarakSection(geoP||point,pemohon,region,well));
    if(jarak?.lines)jarak.lines.unshift(geoP?'Jarak dihitung dari koordinat foto geotagging ('+geoP[1]+', '+geoP[0]+') hasil Cocokkan Koordinat.':'Jarak dihitung dari koordinat data teknis; koordinat foto geotagging belum diisi di Cocokkan Koordinat.');}catch(err){jarak={title:'Jarak antarsumur',badge:{tone:'mid',text:'Belum dapat dicek'},lines:[err.message]};}}
+  // Poligon lokasi proyek OSS ikut ditampilkan di peta sebaran sumur (cek poligon nyasar / jauh dari sumur).
+  if(jarak&&!well.imbuhan&&!well.setuju){const poly=[];rows.filter(r=>!noProjectData(r.raw)).forEach((r,i)=>{try{const ring=polygonPoints(r.raw);if(ring.length>=3)poly.push({name:r.id&&r.id!=='-'?r.id:'Lokasi '+(i+1),ring});}catch{}});
+   if(poly.length){const c=geoP||point;if(!jarak.map)jarak.map={lng:Number(c[0]),lat:Number(c[1]),nama:clean(well?.name)||'Sumur dimohonkan',m:null,umum:false,pers:pemohon,pts:[]};jarak.map.poly=poly;}}
   const sipa=cocokSection(),cr=cocokRec();sipa.lines=[cr?.narasi||'Koordinat belum dicocokkan (tombol Cocokkan Koordinat).'];
   const plainAll=plain+(sipa?'\n\nKOORDINAT SUMUR (COCOKKAN KOORDINAT)\n'+sipa.lines.join('\n'):'')+(jarak?'\n\nJARAK ANTARSUMUR: '+jarak.badge.text+'\n'+jarak.lines.join('\n')+(jarak.plainRows?'\n  No. Registrasi | Sumur | Jarak | Debit Akhir (m³/hari) | Bujur | Lintang | ID OSS | Tracking\n'+jarak.plainRows.join('\n'):''):'');
   const dt=x=>(x/1000).toFixed(1).replace('.',',')+' s';
