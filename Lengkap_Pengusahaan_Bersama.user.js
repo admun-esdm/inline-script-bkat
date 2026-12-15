@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         INLINE Lampiran dan Data Lengkap - Sheets Bersama
 // @namespace    inline-rekan-lengkap
-// @version      3.30
+// @version      3.31
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinStaf/*
 // @match        https://ngantor.esdm.go.id/inline/internal/PermohonanIzinPre/*
 // @match        https://ngantor.esdm.go.id/inline/internal/Monitoring-izin/*
@@ -106,7 +106,7 @@ const AIRA_MODAL=(()=>{
    if(!body.childNodes.length)body.remove();
    const foot=q('.foot');let done=false;
    const finish=v=>{if(done)return;done=true;document.removeEventListener('keydown',key,true);q('.back').classList.add('out');setTimeout(()=>{host.remove();resolve(v);},180);};
-   const mk=(text,pri,val)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(pri)b.className='pri';b.onclick=()=>finish(typeof val==='function'?val():val);foot.append(b);return b;};
+   const mk=(text,pri,val)=>{const b=document.createElement('button');b.type='button';b.textContent=text;if(pri)b.className='pri';b.onclick=()=>{if(pri&&!done&&typeof o.onOk==='function'){try{o.onOk();}catch{}}finish(typeof val==='function'?val():val);};foot.append(b);return b;};
    let okBtn;
    if(o.kind==='alert')okBtn=mk(o.ok||'OK',true,true);
    else if(o.kind==='choose'){mk(o.cancel||'Batal',false,null);okBtn=mk(o.ok||'Pilih',true,()=>picked);okBtn.disabled=true;okRef=okBtn;}
@@ -467,11 +467,12 @@ function readSendResponse(r){
  if(r.status>=400)throw Error('Respons HTTP '+r.status+'; cek dok_lengkap sebelum mencoba ulang.');
  return v.message||'Data berhasil disimpan di dok_lengkap.';
 }
-async function send(data,action='dok_lengkap'){
+async function send(data,action='dok_lengkap',jendela=null){
  if(!WEB_APP_URL.startsWith('https://script.google.com/macros/s/')||TOKEN==='ISI_TOKEN_DI_SINI')throw Error('URL/token belum diatur. Klik ikon Tampermonkey → Pengaturan INLINE.');
  // v3.30: Data Lengkap Pengusahaan/Persetujuan ditulis dengan akun Google evaluator (riwayat edit Sheets atas nama evaluator).
  // Penerima memeriksa dan menyiapkan isi baris; jendela kecil Google (dibuka sekarang, masih dalam klik Kirim) yang menulis.
- const pre=action==='dok_lengkap'&&EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null,jw=jendelaAkun(pre);
+ // v3.31: jendela dibuka langsung di klik tombol Kirim (onOk), supaya tidak diblokir Chrome.
+ const pre=action==='dok_lengkap'?(jendela||(EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null)):null,jw=jendelaAkun(pre);
  const post=viaAkun=>new Promise((resolve,reject)=>GM_xmlhttpRequest({method:'POST',url:WEB_APP_URL,headers:{'Content-Type':'application/json'},data:JSON.stringify({token:TOKEN,action,data,mode:'auto',viaAkun}),timeout:150000,onload:r=>{try{const v=JSON.parse(r.responseText);if(!v.ok)throw Error(v.message||'Pengiriman ditolak.');resolve(v);}catch(e){reject(e);}},onerror:()=>reject(Error('Koneksi gagal; cek Sheets sebelum mencoba ulang.')),ontimeout:()=>reject(Error('Google belum membalas dalam 150 detik (Sheets sedang lambat). Data KEMUNGKINAN SUDAH TERSIMPAN: periksa baris '+(data.targetRow||'tujuan')+' di Sheets sebelum mengirim ulang, supaya tidak dobel.'))}));
  let result,via='',fallback='';
  try{
@@ -480,6 +481,7 @@ async function send(data,action='dok_lengkap'){
    try{await jw.tulis({plan:result.plan});via=returnAkunEmail;}
    catch(e){console.warn('[AIRA Data Lengkap] tulis akun evaluator gagal:',e);fallback=e.message;result=await post(false);}
   }else if(jw)fallback='Apps Script Penerima belum versi terbaru (deploy New version)';
+  else if(action==='dok_lengkap')fallback='jendela kecil Google tidak terbuka — kemungkinan pop-up diblokir Chrome. Klik ikon pop-up terblokir di ujung kanan kolom alamat → "Selalu izinkan pop-up dari ngantor.esdm.go.id"';
  }finally{try{pre&&!pre.closed&&pre.close();}catch{}jw&&jw.selesai();}
  const akun=via?'\nDitulis dengan akun Google: '+via:fallback?'\nCatatan: ditulis lewat akun penerima (akun evaluator belum bisa menulis: '+fallback+')':'';
  return kirimPesan(data,result)+akun;
@@ -1177,8 +1179,9 @@ async function complete(clicked){
  {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan}),ket:{jenis:data.jenis}});if(pick===null)return;
   data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';data.ketInline=data.keterangan?teksIsiKet(await isiKeteranganInline(data.keterangan)):'';
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
- if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan+'\n'+data.ketInline:'')))return;
- await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Pengusahaan'});
+ let jendela=null;
+ if(!await AIRA_MODAL.ask('Kirim ke Sheets bersama, baris '+data.targetRow+'?\n'+data.nama+' | '+data.sumur+'\nID: '+data.id+' | Tracking: '+data.tracking+'\n'+data.jenis+' | Akuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.wilayah.desa+', '+data.wilayah.kecamatan+', '+data.wilayah.kabupaten+', '+data.wilayah.provinsi+'\n'+(data.catatanInfo?data.catatanInfo+'\n':'')+data.wilayah.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan+'\n'+data.ketInline:''),{onOk:()=>{jendela=bukaJendelaDataLengkap();}}))return;
+ await AIRA_MODAL.done(await send(data,'dok_lengkap',jendela),{source:'Data Lengkap Pengusahaan'});
 }
 function button(text,bottom,fn){
  // Halaman Monitoring Izin: hanya tombol lampiran, dan hanya bila ada Dokumen Persyaratan.
@@ -1274,8 +1277,9 @@ async function completeSetuju(clicked){
  {const pick=await chooseRowAndNote({mode:'master',auto:data.wilayah.catatan,tracking:data.tracking,tab:'Master data',jarak:jarakSumurTeks({nama:data.nama,lng:data.lng,lat:data.lat,tracking:data.tracking,sumur:data.sumur,perpanjangan:/perpanjangan/i.test(data.jenis||''),desa:data.wilayah?.desa,kecamatan:data.wilayah?.kecamatan}),ket:{jenis:data.jenis}});if(pick===null)return;
   data.targetRow=pick.row;const note=pick.note;data.keterangan=pick.keterangan||'';data.ketInline=data.keterangan?teksIsiKet(await isiKeteranganInline(data.keterangan)):'';
   data.wilayah.catatan=note.text;data.wilayah.catatanUtuh=note.utuh;data.catatanInfo=note.hadPrev?(note.changed?'Catatan: diperbarui':'Catatan: tetap (tidak berubah)'):'';}
- if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan+'\n'+data.ketInline:'')+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.')))return;
- await AIRA_MODAL.done(await send(data),{source:'Data Lengkap Persetujuan'});
+ let jendela=null;
+ if(!await AIRA_MODAL.ask('Kirim Persetujuan ke Master data, baris '+data.targetRow+'?\n'+data.nama+' | Sumur '+data.sumur+' | Tracking: '+data.tracking+'\nPeruntukan: '+data.peruntukan+' ('+data.klasifikasi+')\nAkuifer: '+data.akuifer+' | Debit evaluasi: '+data.debit+' m3/hari\nMasa berlaku: '+(typeof masa==='number'?masa+' tahun':masa)+'\nBujur: '+data.lng+' | Lintang: '+data.lat+'\n'+data.lokasi+'\n'+w.catatan+(data.keterangan?'\nKeterangan: '+data.keterangan+'\n'+data.ketInline:'')+(data.telp&&data.email?'':'\n\nCatatan: telepon/email profil tidak terbaca; kolom tersebut dikosongkan.'),{onOk:()=>{jendela=bukaJendelaDataLengkap();}}))return;
+ await AIRA_MODAL.done(await send(data,'dok_lengkap',jendela),{source:'Data Lengkap Persetujuan'});
 }
 button('Data Lengkap Persetujuan',475,(_,date)=>completeSetuju(date));
 
@@ -1449,6 +1453,7 @@ async function returnReadHistory(){
 // v3.29: Pengembalian ditulis oleh Apps Script Drive akun evaluator lewat jendela kecil Google (sesi login evaluator sendiri),
 // sama dengan cara akun evaluator terhubung untuk Simpan Lampiran ke Drive. Riwayat edit Sheets menampilkan akun evaluator.
 let returnAkunEmail='';
+function bukaJendelaDataLengkap(){return EXEC_URL.test(DRIVE_WEB_APP_URL)?returnBukaJendela('Menyimpan Data Lengkap'):null;}
 function returnBukaJendela(apa='Mencatat Pengembalian'){
  try{const w=window.open('about:blank','aira-kembali-akun','popup=yes,width=480,height=560');
   if(w)w.document.write('<title>AIRA</title><p style="font:15px sans-serif;padding:24px">'+apa+' dengan akun Google Anda… Biasanya hanya beberapa detik dan jendela ini tertutup sendiri.<br><br>Bila Google meminta login atau izin (hanya pertama kali), selesaikan di jendela ini.</p>');
